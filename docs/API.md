@@ -106,6 +106,14 @@ Size ≈ 2.5 KB; `not_modified` most opens.
 | Categories & rules | `api.get_categories(p_etag)` | `tree[{id, parent_id, name, icon, is_user, hidden}]`, `rules[{id, field, type, pattern, category_id, source}]` | 3 KB |
 | Edit category / rule | `api.upsert_category`, `api.upsert_rule`, `api.delete_rule` | `{status}` | 0.1 KB |
 
+**Definitions fixed in B7.3** (the app computes both calls on its local cache until the RPCs exist — `app/src/lib/spending.ts`, tested; the SQL versions must give the same numbers):
+- Month = local month in `profiles.timezone`; amounts = `amount_ref` (else the row amount); `RJCT` rows ignored.
+- `spent` = money out (DBIT) in every category except `savings*` and `transfers.internal`, **uncategorised included** (they are also counted in `uncategorised_count`); `by_category` = top-level categories with money out, `spent` descending, uncategorised excluded (G3 §6). `prev_month` = whole previous month; `change_pct` null when the previous month had 0 in that category.
+- `income` = money in (CRDT) filed under `income*`; other credits (refunds, own-account transfers, uncategorised deposits) are not income.
+- `fixed` = money out in `ref.categories.is_fixed_charge` categories. `savings_rate = (income − spent) / income`, `reste_a_vivre = income − fixed`, `fixed_share = fixed / income` (all null when `income = 0`); `mom_change` = spent vs the previous month **up to the same point of the month** (whole months once the month is closed), null when the previous month had no spending.
+- Added to the response: `spent`, `fixed`, `prev_spent`, `closed` (month over), `income_sources[{id, amount}]` (income sub-categories, for G5).
+- `get_flows`: one hub; sources = income sub-categories (≤ 6, rest "Autres revenus"); uses = top 6 categories (the "Autres" category excluded) + "Autres" (the rest, "Autres" and the uncategorised) + "Épargne" (`income − spent` when > 0); spending above income → an "Épargne" **source** of the gap and no Épargne use.
+
 ### 2.7 Risk (§2.6)
 
 `api.get_risk(p_etag)` →

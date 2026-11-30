@@ -75,6 +75,11 @@ export class SyncEngine {
 
   constructor(private db: Db, private rpc: Rpc, private now: () => number = Date.now) {}
 
+  /** The local database, for read-only screen queries (S5 spending, B7.3). */
+  get local(): Db {
+    return this.db;
+  }
+
   get categories(): CategoryStore {
     if (!this.cats) this.cats = new CategoryStore(this.db, this, this.now);
     return this.cats;

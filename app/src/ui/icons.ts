@@ -53,7 +53,9 @@ import ShieldX from 'lucide-react-native/icons/shield-x';
 import ShoppingCart from 'lucide-react-native/icons/shopping-cart';
 import Smartphone from 'lucide-react-native/icons/smartphone';
 import Sparkles from 'lucide-react-native/icons/sparkles';
+import Tag from 'lucide-react-native/icons/tag';
 import Tags from 'lucide-react-native/icons/tags';
+import ChevronUp from 'lucide-react-native/icons/chevron-up';
 import TrendingDown from 'lucide-react-native/icons/trending-down';
 import TrendingUp from 'lucide-react-native/icons/trending-up';
 import User from 'lucide-react-native/icons/user';
@@ -115,7 +117,9 @@ export const ICONS = {
   'shopping-cart': ShoppingCart,
   smartphone: Smartphone,
   sparkles: Sparkles,
+  tag: Tag,
   tags: Tags,
+  'chevron-up': ChevronUp,
   'trending-down': TrendingDown,
   'trending-up': TrendingUp,
   user: User,

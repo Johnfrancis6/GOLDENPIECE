@@ -1184,3 +1184,55 @@ Screenshots (360 × 800, scale 1, quantised, `expo export -p web`, gallery `/gal
 ### Next: B7.3 — Spending S5 Aperçu + Flux (same branch, plan above unchanged; B8.1 gains the B15 "Pourquoi ?" sheet)
 
 Start: `cd app && npm ci`; read `design/screens/s5-spending.md`, `design/blocks/b7-stat-tiles.md`, `b8-chart-frame.md`, G3 / G5 in `design/charts` (or tokens `chart.*`), API.md `get_spending` / `get_flows` (not built server-side: compute from the local SQLite rows + `monthRange()` in `src/lib/txlist.ts` if the token is still dead, mark the RPCs blocked). The S5 "Catégories et règles" row opens `/categories` (B7.2). Gallery pattern: `src/app/gallery/categories.tsx`; screenshots: add to `scripts/b7-screens.mjs`, quantise with PIL (128 colours).
+
+---
+
+## B7.3 — Spending S5 Aperçu + Flux · 2026-11-30 · branch `build/b7-accounts-spending-markets`
+
+Started by B7.2's hand-over prompt. Supabase Management token still `401` (B9.5 blocked 1): `get_spending` / `get_flows` are computed on the local SQLite cache in the documented shape; the server RPCs are marked blocked below.
+
+### Done
+
+| Step | Where | State |
+|---|---|---|
+| 1. **S5 frame**: large title "Dépenses" + eye, C8 state banner, C12 section pills Aperçu · Flux · Budgets (tab list, remembered for the session, content cross-fades `quick`), **one** B8 month pill "Mois Novembre" shared by the sections → C9 month list (months from the oldest local operation, ≤ 12), pull-to-refresh (provider sync + refresh) | `src/screens/spending/SpendingScreen.tsx`, `Pieces.tsx`, `src/app/(tabs)/spending.tsx`, `src/state/spending.ts` | done |
+| 2. **Aperçu (D1)**: C8 info banner (icon `tag`) "12 opérations à classer · Classer" → A2 `/account/all?filter=uncategorised` (new `initial` filters on A2); hero = the G3 frame's value line ("Dépensé en novembre", amountHero with the smaller grey "F CFA", "Le logement et les courses font 57 % de vos dépenses."); **G3** (legend, 48 dp rows: C21 24 badge, name 84, 16 dp bar in the category colour growing 700 ms / 60 ms stagger, previous-month "v" arrow inside or past the bar per §3, amount 68; top 6 + "Autres" + "Voir les 9 catégories" / "Voir moins"; tap / drag scrub and previous / next turn the hero into "Courses en novembre · 118 000 F CFA · ↗ +15 % par rapport à octobre", others at 0.4; "Voir en tableau" sheet), freshness; **B7** "Ce mois en chiffres" 2 × 2 (savings rate, reste à vivre, fixed charges, Évolution in gain/loss with trending icon; "?" → C9 help sheet; "Données insuffisantes" + what is missing; one column at large font); "Catégories et règles" row → `/categories` (B7.2) | `Bars.tsx`, `StatTiles.tsx`, `SpendingScreen.tsx` | done |
+| 3. **Flux (D2)**: B8 frame "Flux du mois", summary sentence (normal / overspend / hidden), value 650 000 F + "Revenus du mois" (overspend: spending + "Dépenses du mois"); **G5** Sankey on 320 dp (columns 104 / 160 / 216, nodes 8, ribbons in the destination colour 0.34 / 0.26, no hub label, TalkBack reads "Revenus, …"), tap a node → its path stays, others 0.4 / ribbons × 0.35, value + "Courses · 18 % de vos revenus"; previous / next; "Voir en tableau" (D'où vient l'argent / Où il part, % of income); M8 entry (hub scaleY 600 ms, bands grow out of the hub 900 ms with the soft easing, nodes fade 320 ms); ≥ 150 % font → two C7 lists + "Voir le schéma"; no income → G0 dashed box + "Ajouter un revenu" | `Sankey.tsx`, `src/lib/spending.ts` (`buildFlows`, `layoutSankey`, `ribbon`) | done |
+| 4. **States + screenshots**: first load (C18 hero + 6 bar rows + 4 tiles), empty month (C19), offline (C8 warning above the pills), past month (no banner, "Mois clos"), first month (no arrows, legend "Novembre" only), hidden amounts (bars, arrows, flows and % stay), 200 % font; Budgets = C19 placeholder until B7.4 | gallery `/gallery/spending?v=…`, `scripts/b7-screens.mjs … b7.3` | done |
+
+Data (`src/lib/spending.ts`, pure + SQL on the cache): month bounds in the user's zone (exact across DST), aggregates by category × direction, `buildSpending` (definitions written into API.md §2.6), `barRows` (top 6 + Autres, the real "Autres" category folds into it), `topShare`, `buildFlows`, `layoutSankey`; `SyncEngine.local` exposes the DB read-only; `FIXED_CHARGE_IDS` mirrors `ref.categories.is_fixed_charge` (a test reads the seed migration).
+
+Checks: `npx jest` **135 passed** (+22: months / zones, fixed-charge mirror, spent / income / fixed rules, indicators, same-date change, G3 rows, flows, overspend, > 6 sources, layout, node:sqlite through the real sync engine, arrow placement, signed %, FR articles); `tsc --noEmit`, `expo lint` clean.
+Screenshots (360 × 800, scale 1, quantised 128 colours, `expo export -p web`): `docs/screens/b7/b7.3-*.png` (27) — Aperçu dark / light / 200 % / hidden / EN / tiles / tiles light 200 % / scrub / expanded / table / month sheet / help sheet / first month / closed month / offline / loading / empty; Flux dark / light / 200 % / light 200 % / overspend / no income / hidden / selected / table; Budgets placeholder. Checked for D12: no text overlaps (the first table pass collided at 360 dp — fixed by dropping the badge column and 70 dp value columns).
+
+### Measured (2026-11-30)
+
+- Web build in this container's Chromium only (no phone): every S5 state renders without console error; Sankey entry ≈ 1.6 s (600 + 900 ms + fade). Phone frame budget for G3 / G5: DEVICE_TEST when Franco runs it.
+
+### Decisions [B7.3] (one line each, composed / interpreted)
+
+- spent / income / fixed definitions as in API.md §2.6 note (savings and own-account transfers are not spending; only `income*` credits are income; uncategorised spending counts in the total and in G5 "Autres", not in G3).
+- G5 scale: the hub (larger side) is 340 dp, label slots add height (matches the S5 preview's tall plot; the token's "0.36 dp/1000 F" would give a 234 dp hub, smaller than the preview).
+- G5 motion: bands grow per side (sources, then uses) rather than band by band 50 ms apart; same timings and easings.
+- Income source "Revenus d'activité" (18 chars) shown as "Activité" in G5 (G5 §2: left labels ≤ 16 characters).
+- Hero sentence in FR uses articles for the 12 default categories ("Le logement et les courses…", as the S5 preview); user categories keep their name.
+- Spending changes shown as whole signed percents ("+15 %", "−12 %") as in the S5 / B7 copy (not F6's one-decimal change format).
+- Table sheet titles: "Dépenses par catégorie" (G3 title) and "Flux du mois"; G3 table without badges so four columns fit 320 dp.
+- Banner "Classer" opens all operations filtered on "Non classé" (A2 has no "this month" period; the list shows the uncategorised of every month, newest first).
+- Not built (minor, logged): small centred title on scroll, per-section scroll positions, B7/B8 count-up and G3 morph on month change (the frame re-mounts and re-grows instead).
+
+### Blocked
+
+- **Server `api.get_spending` / `api.get_flows`** (needs the Supabase token, B9.5 blocked 1): the app computes them locally; the SQL must follow the API.md §2.6 definitions.
+- "Ajouter un revenu" and "Créer un budget" open the placeholder screen (B7.4 builds budgets; manual income entry has no design screen yet).
+- Phone measurements: no phone in the chain.
+
+### Defects open
+
+- Supabase Management tokens expired (B9.5) — still `401` on 2026-11-30.
+- S5 on a web preview without SQLite shows the empty month (no engine).
+- Web only: FlashList dev warning on `collapsable` (unchanged).
+
+### Next: B7.4 — Budgets (same branch, plan above unchanged)
+
+Start: `cd app && npm ci`; read `design/blocks/b6-budget-ring.md` (D3 rows, empty state), `b18-form.md` (budget form), S5 §2 Budgets row, API.md §2.6 `get_budgets` / `upsert_budget` (not built server-side: if the token is still dead, store budgets locally + outbox `upsert_budget`, compute `spent` with `aggregate()` / `sums()` from `src/lib/spending.ts`, mark the RPCs blocked). Replace `BudgetsPlaceholder` in `src/screens/spending/SpendingScreen.tsx`; route `onCreateBudget` in `src/app/(tabs)/spending.tsx` to the B18 form. Gallery: `/gallery/spending?v=budgets`; screenshots: `node scripts/b7-screens.mjs http://localhost:8090 ../docs/screens/b7/ b7.3` pattern (add a `b7.4` part), served with COOP/COEP headers from an `expo export -p web` build.

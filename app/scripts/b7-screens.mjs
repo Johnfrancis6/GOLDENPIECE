@@ -1,7 +1,8 @@
 /**
  * B7 screenshots of the accounts gallery at 360 × 800 (scale 1) + a web
  * scroll timing of the 1,000-row list. Needs `npx expo start --web` running.
- *   node scripts/b7-screens.mjs [base=http://localhost:8081] [outDir=../docs/screens/b7]
+ *   node scripts/b7-screens.mjs [base=http://localhost:8081] [outDir=../docs/screens/b7] [only=b7.1|b7.3]
+ * (`only=b7.1` = the B7.1 / B7.2 shots + the scroll timing; `only=b7.3` = S5 spending.)
  */
 import { mkdirSync } from 'node:fs';
 import { createRequire } from 'node:module';
@@ -11,6 +12,8 @@ const { chromium } = createRequire(import.meta.url)('playwright');
 
 const base = process.argv[2] ?? 'http://localhost:8081';
 const out = process.argv[3] ?? new URL('../../docs/screens/b7/', import.meta.url).pathname;
+const only = process.argv[4];
+const want = (part) => !only || only === part;
 mkdirSync(out, { recursive: true });
 
 const SHOTS = [
@@ -39,6 +42,7 @@ const errors = [];
 page.on('pageerror', (e) => errors.push(String(e)));
 page.on('console', (m) => { if (m.type() === 'error' && !m.text().includes('collapsable')) errors.push(m.text()); }); // FlashList web: dev-only 'collapsable' attribute warning
 
+if (want('b7.1')) {
 for (const [name, q] of SHOTS) {
   await page.goto(`${base}/gallery/accounts?${q}&opening=0`, { waitUntil: 'networkidle' });
   await page.waitForTimeout(1500);
@@ -79,6 +83,63 @@ await page.waitForTimeout(800);
 await page.screenshot({ path: `${out}b7.1-a2-nomatch.png` });
 console.log('shot filters');
 
+}
+
+// B7.3: S5 spending (Aperçu + Flux) at 360 × 800
+const SHOTS3 = [
+  ['b7.3-s5-overview-dark', 'v=overview&scheme=dark'], ['b7.3-s5-overview-light', 'v=overview&scheme=light'],
+  ['b7.3-s5-overview-dark-200', 'v=overview&scheme=dark&scale=2'], ['b7.3-s5-overview-hidden', 'v=overview&scheme=dark&hidden=1'],
+  ['b7.3-s5-overview-en', 'v=overview&scheme=light&lang=en'], ['b7.3-s5-first-month', 'v=first&scheme=dark'],
+  ['b7.3-s5-closed-month', 'v=closed&scheme=light'], ['b7.3-s5-offline', 'v=overview&scheme=dark&offline=1'],
+  ['b7.3-s5-loading', 'v=loading&scheme=dark'], ['b7.3-s5-empty', 'v=empty&scheme=dark'],
+  ['b7.3-s5-flux-dark', 'v=flows&scheme=dark'], ['b7.3-s5-flux-light', 'v=flows&scheme=light'],
+  ['b7.3-s5-flux-200', 'v=flows&scheme=dark&scale=2'], ['b7.3-s5-flux-light-200', 'v=flows&scheme=light&scale=2'],
+  ['b7.3-s5-flux-over', 'v=over&scheme=dark'], ['b7.3-s5-flux-noincome', 'v=noincome&scheme=light'],
+  ['b7.3-s5-flux-hidden', 'v=flows&scheme=dark&hidden=1'], ['b7.3-s5-budgets-placeholder', 'v=budgets&scheme=dark'],
+];
+const scrollTo = (y) => page.evaluate((y) => {
+  const sc = [...document.querySelectorAll('div')].filter((d) => d.scrollHeight > d.clientHeight + 40 && getComputedStyle(d).overflowY !== 'visible')
+    .sort((a, b) => b.clientHeight - a.clientHeight)[0];
+  if (sc) sc.scrollTop = y;
+}, y);
+const go3 = async (q) => { await page.goto(`${base}/gallery/spending?${q}&opening=0`, { waitUntil: 'networkidle' }); await page.waitForTimeout(2600); };
+if (want('b7.3')) {
+  for (const [name, q] of SHOTS3) {
+    await go3(q);
+    await page.screenshot({ path: `${out}${name}.png` });
+    console.log('shot', name);
+  }
+  // below the first screen: tiles + "Catégories et règles"
+  for (const [name, q, y] of [['b7.3-s5-overview-tiles', 'v=overview&scheme=dark', 640], ['b7.3-s5-overview-tiles-light-200', 'v=overview&scheme=light&scale=2', 1500]]) {
+    await go3(q); await scrollTo(y); await page.waitForTimeout(400);
+    await page.screenshot({ path: `${out}${name}.png` }); console.log('shot', name);
+  }
+  // scrub: finger held on "Courses" → hero becomes the category
+  await go3('v=overview&scheme=dark');
+  const row = page.getByLabel(/^Courses, /).first();
+  const box = await row.boundingBox();
+  await page.mouse.move(box.x + 150, box.y + box.height / 2); await page.mouse.down(); await page.waitForTimeout(400);
+  await page.screenshot({ path: `${out}b7.3-s5-scrub.png` }); await page.mouse.up(); console.log('shot scrub');
+  // expanded list, table sheet, month sheet, help sheet
+  await page.getByText('Voir les 9 catégories').click(); await page.waitForTimeout(600); await scrollTo(200); await page.waitForTimeout(300);
+  await page.screenshot({ path: `${out}b7.3-s5-expanded.png` }); console.log('shot expanded');
+  await page.getByText('Voir en tableau').click(); await page.waitForTimeout(700);
+  await page.screenshot({ path: `${out}b7.3-s5-table.png` }); console.log('shot table');
+  await go3('v=overview&scheme=light');
+  await page.getByLabel(/^Mois, novembre/).click(); await page.waitForTimeout(700);
+  await page.screenshot({ path: `${out}b7.3-s5-month-sheet.png` }); console.log('shot month sheet');
+  await go3('v=overview&scheme=dark'); await scrollTo(640); await page.waitForTimeout(300);
+  await page.getByLabel("Taux d'épargne, aide").click(); await page.waitForTimeout(700);
+  await page.screenshot({ path: `${out}b7.3-s5-help-sheet.png` }); console.log('shot help');
+  // Flux: tap "Courses" → its path stays
+  await go3('v=flows&scheme=dark');
+  await page.getByLabel(/^Courses, /).first().click(); await page.waitForTimeout(400);
+  await page.screenshot({ path: `${out}b7.3-s5-flux-selected.png` }); console.log('shot flux selected');
+  await page.getByText('Voir en tableau').click(); await page.waitForTimeout(700);
+  await page.screenshot({ path: `${out}b7.3-s5-flux-table.png` }); console.log('shot flux table');
+}
+
+if (want('b7.1')) {
 // 1,000-row scroll on web (Chromium in this container, not the Tecno): frame times while flinging to the end
 await page.goto(`${base}/gallery/accounts?v=perf&scheme=dark&opening=0`, { waitUntil: 'networkidle' });
 await page.waitForTimeout(2500);
@@ -102,5 +163,6 @@ const perf = await page.evaluate(async () => {
 });
 console.log('perf', JSON.stringify(perf));
 await page.screenshot({ path: `${out}b7.1-a2-perf-end.png` });
+}
 console.log('errors', errors.length ? errors.slice(0, 10) : 'none');
 await browser.close();

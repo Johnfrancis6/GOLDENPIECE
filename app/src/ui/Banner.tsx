@@ -7,7 +7,7 @@ import { Button } from './Button';
 
 const BN = T.component.banner;
 
-export function Banner({ kind, text, action }: { kind: 'warning' | 'error' | 'info'; text: string; action?: { label: string; onPress: () => void } }) {
+export function Banner({ kind, text, action, icon }: { kind: 'warning' | 'error' | 'info'; text: string; action?: { label: string; onPress: () => void }; icon?: IconName }) {
   const { scheme } = useTheme();
   const reduced = useReducedMotion();
   const large = useLargeFont();
@@ -21,7 +21,7 @@ export function Banner({ kind, text, action }: { kind: 'warning' | 'error' | 'in
       style={{ opacity: v, transform: [{ translateY: v.interpolate({ inputRange: [0, 1], outputRange: [T.motion.distance.enterTranslateDp, 0] }) }] }}>
       <View style={{ borderRadius: BN.radius, backgroundColor: k[scheme].fill, paddingVertical: BN.paddingY, paddingHorizontal: BN.paddingX,
         flexDirection: 'row', alignItems: 'center', gap: BN.gap }}>
-        <Icon name={k.icon as IconName} size={BN.icon} color={k[scheme].icon} />
+        <Icon name={icon ?? (k.icon as IconName)} size={BN.icon} color={k[scheme].icon} />
         <View style={{ flex: 1, flexDirection: large ? 'column' : 'row', alignItems: large ? 'flex-start' : 'center', gap: large ? 4 : BN.gap }}>
           <Txt spec={BN.text} style={{ flex: large ? undefined : 1 }}>{text}</Txt>
           {action ? <Button variant="text" size="small" label={action.label} onPress={action.onPress} style={{ marginVertical: -8, marginLeft: large ? -12 : 0 }} /> : null}

@@ -43,13 +43,15 @@ export type AccountDetailProps = {
   txSynced: boolean;
   onBack: () => void;
   onOpenTx?: (id: string) => void;
+  /** Filters on arrival (S5 banner "Classer" → uncategorised only). */
+  initial?: Omit<TxFilters, 'accountId'>;
 };
 
 export function AccountDetail(p: AccountDetailProps) {
   const { c } = useTheme();
   const t = useT();
   const insets = useSafeAreaInsets();
-  const [f, setF] = useState<TxFilters>({ accountId: p.accountId });
+  const [f, setF] = useState<TxFilters>({ ...p.initial, accountId: p.accountId });
   const [q, setQ] = useState(''); // debounced into f.q
   const [rows, setRows] = useState<TxRow[]>([]);
   const [loaded, setLoaded] = useState(false);
