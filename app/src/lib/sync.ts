@@ -33,6 +33,8 @@ type ServerTx = Omit<TxRow, 'amount_minor' | 'currency'> & { amount: { m: number
 export const BACKOFF_S = [2, 8, 30, 120];
 export const OUTBOX_CAP = 500;
 export const BATCH = 20;
+/** apply_mutations answer for an RPC the server does not route yet: parked, not dropped. */
+export const PARK_REASON = 'mutations.unknown_rpc';
 export const CACHE_CAP_BYTES = 5 * 1024 * 1024;
 /** Re-read this much before the stored cursor: rows committed late with an
  * older updated_at are not missed (upserts make the overlap harmless). */
@@ -138,6 +140,8 @@ export class SyncEngine {
               x.id, x.account_id, x.booking_ts, x.status, x.cdt_dbt_ind, Number(x.amount.m), x.amount.c, x.amount_ref,
               x.label, x.cp_name, x.category_id, x.category_source, x.op_type, x.alert_id, x.row_version, x.updated_at);
           }
+          // category changes still queued in the outbox stay visible (B7.2)
+          await this.overlayPending();
           // the cursor only moves forward with the rows it covers (crash-safe)
           await this.saveCursor(r.next_cursor);
         });
@@ -157,7 +161,15 @@ export class SyncEngine {
   }
 
   /** After a demo reset the server rows are new: start over. */
+  /** Local category changes not yet applied by the server win over synced rows. */
+  async overlayPending(): Promise<void> {
+    await this.db.runAsync(
+      `update transactions set category_id = (select p.category_id from tx_pending p where p.tx_id = transactions.id),
+         category_source = 'user' where id in (select tx_id from tx_pending)`);
+  }
+
   async resetTransactions(): Promise<void> {
+    await this.db.runAsync('delete from tx_pending');
     await this.db.runAsync('delete from transactions');
     await this.db.runAsync("delete from sync_state where stream = 'tx'");
   }
@@ -239,6 +251,12 @@ export class SyncEngine {
         if (!it) continue;
         byId.delete(r.client_id);
         settled++;
+        if (r.status === 'rejected' && r.reason_key === PARK_REASON) {
+          // the server does not know this mutation yet (app newer than the API): keep it, retry at next app open
+          await this.db.runAsync('update outbox set attempts = attempts + 1, next_at = ? where client_id = ?', Number.MAX_SAFE_INTEGER, r.client_id);
+          continue;
+        }
+        await this.settleLocal(r.client_id, r.status === 'applied' || r.status === 'duplicate');
         if (r.status === 'applied' || r.status === 'duplicate') {
           await this.discard(r.client_id);
           this.emit({ kind: 'applied', client_id: r.client_id, rpc: it.rpc });
@@ -260,6 +278,17 @@ export class SyncEngine {
         }
       }
     }
+  }
+
+  /** Outbox item answered: its local category overlay ends; refused or conflicting → old category back until the next sync. */
+  private async settleLocal(clientId: string, applied: boolean): Promise<void> {
+    if (!applied) {
+      await this.db.runAsync(
+        `update transactions set category_id = (select p.old_category_id from tx_pending p where p.tx_id = transactions.id),
+           category_source = coalesce((select p.old_source from tx_pending p where p.tx_id = transactions.id), 'none')
+         where id in (select tx_id from tx_pending where client_id = ?)`, clientId);
+    }
+    await this.db.runAsync('delete from tx_pending where client_id = ?', clientId);
   }
 
   private emit(e: ReplayEvent) {

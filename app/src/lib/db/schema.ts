@@ -1,7 +1,7 @@
 /** Local database (ARCHITECTURE §8.1). Versioned with PRAGMA user_version. */
 import type { Db } from './types';
 
-export const SCHEMA_VERSION = 1;
+export const SCHEMA_VERSION = 2;
 
 const V1 = `
 create table if not exists kv (key text primary key, value text not null);
@@ -25,17 +25,31 @@ create table if not exists outbox (
 create table if not exists sync_state (stream text primary key, cursor text, synced_at integer);
 `;
 
+/** B7.2: categories, rules, and local category changes waiting for the server. */
+const V2 = `
+create table if not exists user_categories (
+  id text primary key, parent_id text, name text not null, badge text, hidden integer not null default 0,
+  row_version integer not null default 0, pending integer not null default 0);
+create table if not exists rules (
+  id text primary key, field text not null, type text not null, pattern text not null, category_id text not null,
+  source text not null, created_at integer not null default 0, pending integer not null default 0);
+create table if not exists tx_pending (
+  tx_id text primary key, client_id text not null, category_id text not null,
+  old_category_id text, old_source text);
+create index if not exists tx_pending_client on tx_pending (client_id);
+`;
+
 export async function migrate(db: Db): Promise<void> {
   const row = await db.getFirstAsync<{ user_version: number }>('pragma user_version');
   const v = row?.user_version ?? 0;
-  if (v < 1) {
-    await db.execAsync(V1);
-    await db.execAsync(`pragma user_version = ${SCHEMA_VERSION}`);
-  }
+  if (v < 1) await db.execAsync(V1);
+  if (v < 2) await db.execAsync(V2);
+  if (v < SCHEMA_VERSION) await db.execAsync(`pragma user_version = ${SCHEMA_VERSION}`);
 }
 
 /** Wipe everything (sign-out, 10 failed PINs — TECH_ANALYSIS §1.2). */
 export async function wipe(db: Db): Promise<void> {
   await db.execAsync(`delete from payload_cache; delete from accounts; delete from transactions;
-    delete from alerts; delete from outbox; delete from sync_state; delete from kv;`);
+    delete from alerts; delete from outbox; delete from sync_state; delete from kv;
+    delete from user_categories; delete from rules; delete from tx_pending;`);
 }
