@@ -1421,3 +1421,53 @@ Read first: `design/screens/s4-placements.md` (P1-P9), `s6-alerts.md`, `s7-setti
 ### Next: B8.1 — Portefeuille (new branch `build/b8-wealth-alerts-push` from `build/b7-accounts-spending-markets`)
 
 Start: `cd app && npm ci`; read `design/screens/s4-placements.md` §2 Portefeuille, `design/blocks/b1-networth-header.md`, `b10-holding-rows.md`, `b11-allocation-list.md`, `b12-help-sheet.md`, `design/charts/` G4, API.md §2.4 (`get_portfolio`). The S4 frame is `app/src/screens/placements/PlacementsScreen.tsx` (replace the "Bientôt" body for `portfolio`, set the default pill in `app/src/app/(tabs)/placements.tsx` to `portfolio`). Open a draft PR for B8.
+
+---
+
+## B8.1 — Portefeuille (P1) · 2026-11-30 · branch `build/b8-wealth-alerts-push`
+
+Started by the chain prompt (session B8.1). Branch `build/b8-wealth-alerts-push` already existed at the B7.6 head; work committed on it. Supabase Management API **200**: one migration applied to `goldenpiece-dev` only.
+
+### Done
+
+| Step | Where | State |
+|---|---|---|
+| 1. **Data**: `usePortfolio` → `get_portfolio` through the etag payload cache when Portefeuille is shown (60 s gap) and on pull; Placements now **opens on Portefeuille** (S4 order); banner / retry / pull follow the shown section | `app/src/state/portfolio.ts`, `app/src/app/(tabs)/placements.tsx` | done |
+| 2. **Server**: migration `20261204000100_portfolio_p1` — `get_portfolio` gains `change_month {abs, pct, from, to}` (investments over ~30 days from `analytics.portfolio_daily`, flows removed, real estate added inside the window left out) and `series_as_of`; real estate `stale` after **6 months** (B10 §4, was 1 year). pgTAP `portfolio_p1` **14/14**; `analytics` 33, `rls_core` 75, `api_skeleton` 22 still green on dev | `supabase/migrations/`, `supabase/tests/portfolio_p1.test.sql`, API.md §2.4 | done |
+| 3. **Hero** (B1 structure, no glow): "Valeur nette" + "?" (B12 short sheet: definition, the user's own figure, what the change counts), net = investments − debts, C5 change "sur 1 mois", "Cours au {date}, {time}"; hidden → "••• F CFA" + % only; 200 % → abbreviated hero | `app/src/screens/placements/Portfolio.tsx` | done |
+| 4. **Répartition**: B8-style title + summary sentence, C13 chips Classe · Devise · Pays, **G4** donut (SVG arcs, 2 dp gaps on the mid radius, ≥ 1.5° slices, 12 o'clock clockwise, draw-on 700 ms, chip cross-fade 320 ms, tap slice / row selects with others at 0.28, tap centre clears, ring hit test 76-100 dp), **B11** list (swatch, name, share over amount, selected fill, "Autres" → C9 sheet); fixed class slots (F1), currency / country slots kept for the session | same + `app/src/lib/portfolio.ts` | done |
+| 5. **B10 groups** Placements / Immobilier / Dettes with icon headings + subtotals; position rows (class · quantity unit · proxy ticker / prix mensuel / prix manuel / "Cours du" beyond 7 days, C5 change tag of `unrealised_pct`), real estate ("Estimé le …", warning tag "À réévaluer"), debts (lender · rate, "−" balance not red, "…/mois"); 200 %: value under the name; rows open `/soon` until P6 / P4 / P5 (B8.2 / B8.3) | same | done |
+| 6. **States**: C18 skeleton (hero bars, grey ring, rows), C19 empty "Aucun placement" + "Ajouter un achat" + text button "Ajouter un bien immobilier", failed without cache, C8 offline banner with cached content | same | done |
+| 7. Screenshots `docs/screens/b8/b8.1-*.png` (18): P1 dark / light / EN / dark 200 % / hidden / loading / failed / empty / offline / loss change; B10 groups dark / light / 200 %; B11 light 200 %; G4 selected, Devise, Pays; B12 sheet. `node app/scripts/b8-screens.mjs … b8.1` | `docs/screens/b8/` | done |
+
+Checks: `npx jest` **164 passed + 1 live skipped** (+8 `portfolio.test.ts`: net value on the validated example 44 295 000, held rows / empty, freshness, class slots + etf/index merge, session slots + 6 + Autres, arcs / gaps / min angle / hit test, units and subtitles, 6-month stale, rate and share formats), `tsc`, `expo lint` clean.
+
+### Measured (2026-11-30, dev)
+
+- `get_portfolio` for a demo diaspora investor (3 positions, 1 property, EUR reference): ≈ 3 KB raw; `change_month` −1,75 % over 31 Oct → 30 Nov.
+
+### Decisions [B8.1] (one line each, composed from validated pieces)
+
+- P1 hero label **"Valeur nette"** (S4 §2), not B1's "Patrimoine net": it excludes bank accounts (Home owns the full net worth).
+- Hero change line = **`change_month` from the batch series with buys / sells removed**, so a purchase is not shown as a gain; no B1 "Aujourd'hui" day line (no day series for the portfolio scope) — the third line is "Cours au {date}, {time}" (newest delayed quote), or "Valeurs au {date}" without quotes.
+- API classes → G4 classes: `equity` Actions, `etf` + `index_proxy` Fonds, `crypto` Crypto, `commodity` + `fx` "Matières premières" (slot 6), `real_estate` Immobilier; no bond class exists yet (slot 3 kept free).
+- Summary sentence: class keys use the validated "L'immobilier représente 86 % de vos actifs." pattern with the right article per class; currency "86 % de vos actifs sont en F CFA."; country "Côte d'Ivoire : 86 % de vos actifs." (country names do not take a fixed article); `INTL` = "International".
+- Currency keys: XOF / XAF both shown "F CFA" (one row each when both exist), EUR "Euro", USD "Dollar US".
+- Proxy subtitle on B10 shows the ticker ("Proxy : SPY", B10 copy); the API `proxy_of` holds the underlying name.
+- Quantity units: titres / parts / coin symbol (≤ 8 decimals) / "oz" for metals (`XAU`, `XAG`, `XPT`, `XPD`), else "unités".
+- G4 drawn with react-native-svg like the other charts (no Skia in the app yet); draw-on = sweep angle animated, ≤ 7 paths.
+- Donut centre texts keep their size at 200 % and the amount abbreviates ("65,9 M F"); B11 rows carry the large text.
+- "?" sits outside the grouped hero label so TalkBack reaches it separately.
+
+### Blocked
+
+- Phone checks (TalkBack reading, 200 % on the Tecno): no phone in the chain (DEVICE_TEST).
+
+### Defects open
+
+- The nightly batch is the only source of `change_month`; a user created today has no change line until 30 days of series exist (by design, null → line hidden).
+- FlashList web `collapsable` dev warning; `core.pick_category` unused: unchanged.
+
+### Next: B8.2 — P6 asset detail + P3 add trade (same branch, plan unchanged)
+
+Start: `cd app && npm ci`; read `design/screens/s4-placements.md` §3 P6 / P3, `design/blocks/b8-chart-frame.md`, `b18-form.md`, `design/charts/g0-g1-g2.md`, `g6-candlestick.md`, API.md §2.4 (`get_asset`, `search_instruments`, `add_trade`). P1 rows call `onPosition` (now `/soon`) in `app/src/app/(tabs)/placements.tsx`; P7 rows call `onQuote`. `ChangeTag` is exported from `app/src/screens/placements/Portfolio.tsx`.

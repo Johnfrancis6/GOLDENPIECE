@@ -3,7 +3,8 @@
  * view: data in props.
  *  - frame: large title, eye + `plus` (C9 short sheet), C8 state banner,
  *    C12 pills Portefeuille · Marchés · Risque · Performance (D5), content
- *    cross-fades; Portefeuille / Risque / Performance are B8 (placeholder);
+ *    cross-fades; Portefeuille is P1 (B8.1, ./Portfolio); Risque / Performance
+ *    come later in B8 (placeholder);
  *  - Marchés: freshness sentence on top, one B9 list card per group
  *    (Indices, Métaux, Agriculture, Devises, Énergie, Crypto), sources line.
  */
@@ -23,12 +24,16 @@ import {
 } from '../../lib/markets';
 import { StateBanner } from '../home/HomeScreen';
 import { SectionPills } from '../spending/Pieces';
+import { PortfolioSection } from './Portfolio';
+import type { Debt, Portfolio, Position, RealEstate } from '../../lib/portfolio';
 import sharedFr from '../../i18n/shared.fr.json';
 import sharedEn from '../../i18n/shared.en.json';
 
 const M = T.layout.screenMargin;
 const QR = T.block.quoteRow.row;
 const SC = T.screen.placements;
+
+const noop = () => {};
 
 export type PSection = 'portfolio' | 'markets' | 'risk' | 'performance';
 export const P_SECTIONS: readonly PSection[] = ['portfolio', 'markets', 'risk', 'performance'];
@@ -39,6 +44,11 @@ export type PlacementsScreenProps = {
   onSection: (s: PSection) => void;
   markets: Markets | null;
   marketsLoading: boolean;
+  portfolio?: Portfolio | null;
+  portfolioLoading?: boolean;
+  onPosition?: (x: Position) => void;
+  onRealEstate?: (x: RealEstate) => void;
+  onDebt?: (x: Debt) => void;
   /** Banner state of the frame (Home data + markets call). */
   state: Freshness;
   fetchedAt: number | null;
@@ -86,6 +96,11 @@ export function PlacementsScreen({ scrollRef, ...p }: PlacementsScreenProps) {
       </View>
       <Animated.View style={{ opacity: fade, paddingHorizontal: M, marginTop: SC.pillsGapBelow }}>
         {p.section === 'markets' ? <MarketsSection {...p} />
+          : p.section === 'portfolio' ? (
+            <PortfolioSection portfolio={p.portfolio ?? null} loading={!!p.portfolioLoading} hidden={p.hidden} tz={p.tz} now={p.now}
+              onRetry={p.onRetry} onAddTrade={() => p.onAdd('trade')} onAddRealEstate={() => p.onAdd('realEstate')}
+              onPosition={p.onPosition ?? noop} onRealEstate={p.onRealEstate ?? noop} onDebt={p.onDebt ?? noop} />
+          )
           : <EmptyState title={t('soon.title')} text={t('soon.text')} />}
       </Animated.View>
       <Sheet open={addOpen} title={t('S4.add')} onClose={() => setAddOpen(false)}>

@@ -8,6 +8,7 @@ import ArrowLeftRight from 'lucide-react-native/icons/arrow-left-right';
 import Banknote from 'lucide-react-native/icons/banknote';
 import Bus from 'lucide-react-native/icons/bus';
 import Camera from 'lucide-react-native/icons/camera';
+import CalendarClock from 'lucide-react-native/icons/calendar-clock';
 import ChartLine from 'lucide-react-native/icons/chart-line';
 import ChartPie from 'lucide-react-native/icons/chart-pie';
 import Check from 'lucide-react-native/icons/check';
@@ -31,6 +32,7 @@ import Gamepad2 from 'lucide-react-native/icons/gamepad-2';
 import GraduationCap from 'lucide-react-native/icons/graduation-cap';
 import HeartPulse from 'lucide-react-native/icons/heart-pulse';
 import History from 'lucide-react-native/icons/history';
+import HandCoins from 'lucide-react-native/icons/hand-coins';
 import House from 'lucide-react-native/icons/house';
 import Landmark from 'lucide-react-native/icons/landmark';
 import Link from 'lucide-react-native/icons/link';
@@ -72,6 +74,7 @@ export const ICONS = {
   banknote: Banknote,
   bus: Bus,
   camera: Camera,
+  'calendar-clock': CalendarClock,
   'chart-line': ChartLine,
   'chart-pie': ChartPie,
   check: Check,
@@ -95,6 +98,7 @@ export const ICONS = {
   'graduation-cap': GraduationCap,
   'heart-pulse': HeartPulse,
   history: History,
+  'hand-coins': HandCoins,
   house: House,
   landmark: Landmark,
   link: Link,
