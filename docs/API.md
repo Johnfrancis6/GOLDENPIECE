@@ -160,6 +160,17 @@ upsert_category, add_trade, upsert_real_estate, add_valuation,
 upsert_debt, update_settings) → `[{client_id, status:
 applied|duplicate|conflict|rejected, reason_key?, current?}]`.
 
+**B7.2 app-side args** (what the app queues; the routes in `api.apply_mutations` are not built yet — Supabase token, CHAIN_LOG B7.2). The outbox `client_id` is the idempotency key, so args carry no `p_client_id`:
+
+| rpc | args | server effect (to build) |
+|---|---|---|
+| `set_category` | `{tx_id, category_id, base_version, apply_to_similar, similar_ids[], create_rule, rule: {id, field:'remittance', type:'contains', pattern} \| null}` | sets `category_id`, `category_source='user'` on `tx_id` (conflict when `row_version ≠ base_version`) and on `similar_ids` that still have the same `cp_key`/label (no version check: "apply to similar" is a bulk choice); inserts `core.cat_rules (id = rule.id, user_id, source 'user', created_from_tx = tx_id)` when `create_rule` |
+| `upsert_rule` | `{id, field, type, pattern, category_id}` | upsert the user's rule (pattern stored as typed, matched through `core.norm_text`) |
+| `delete_rule` | `{id}` | delete the user's rule |
+| `upsert_category` | `{id, parent_id \| null, name, badge \| null, hidden, move_to?}` | upsert `core.user_categories`; `badge` = one of the 12 C21 palette keys (stored in `icon`); `hidden = true` + `move_to` moves the category's (and its children's) operations and rules to `move_to`. **Schema gap**: `user_categories.parent_id` is `not null references ref.categories` — B22 allows top-level user categories and sub-categories of them: make it nullable and drop the FK to `ref.categories` (validate with `core.check_category_id`) |
+
+Unknown `rpc` → `rejected` with `reason_key = mutations.unknown_rpc`: the app **parks** such items (kept, retried at the next app open) instead of dropping them, so an app newer than the API loses nothing.
+
 ### 2.12 Bank dashboard (§2.10) — analyst role, aal2
 
 | Call | Response | Size |

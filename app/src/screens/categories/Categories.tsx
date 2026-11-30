@@ -34,11 +34,12 @@ function sumStats(tree: Tree, stats: Map<string, MonthStat>, id: string): MonthS
   }, { ops: 0, spentMinor: 0 });
 }
 
-function AddRow({ label, onPress }: { label: string; onPress: () => void }) {
+function AddRow({ label, onPress, compact }: { label: string; onPress: () => void; compact?: boolean }) {
   const { c } = useTheme();
+  const plus = <Icon name="plus" size={20} color={c.brand.text} />;
   return (
     <ListRow title={label} titleColor={c.brand.text} titleWeight={600} onPress={onPress}
-      leading={<View style={{ width: 40, alignItems: 'center' }}><Icon name="plus" size={20} color={c.brand.text} /></View>} />
+      leading={compact ? plus : <View style={{ width: 40, alignItems: 'center' }}>{plus}</View>} />
   );
 }
 
@@ -89,7 +90,7 @@ export function CategoryScreen(p: CategoryScreenProps) {
   const n = p.data.tree.node(p.id);
   if (!n) return <Page onBack={p.onBack}>{null}</Page>;
   const st = sumStats(p.data.tree, p.data.stats, n.id);
-  const amount = formatAmount(st.spentMinor, p.data.currency, t.lang, { hidden: p.hidden });
+  const amount = formatAmount(st.spentMinor, p.data.currency, t.lang, { row: true, hidden: p.hidden });
   const month = t(st.ops === 1 ? 'B22.month1' : 'B22.month', { amount, n: st.ops });
   const subs = p.data.tree.children(n.id);
   const rules = familyRules(p.data.tree, p.data.rules, n.id);
@@ -111,14 +112,14 @@ export function CategoryScreen(p: CategoryScreenProps) {
               const ops = sumStats(p.data.tree, p.data.stats, s.id).ops;
               const sub = t(ops === 1 ? 'B22.ops1' : 'B22.ops', { n: ops });
               return <ListRow key={s.id} title={s.name} subtitle={sub} a11yLabel={`${s.name}, ${sub}`} onPress={s.isUser ? () => p.onSub(s) : undefined} />;
-            }), <AddRow key="+" label={t('B22.addSub')} onPress={p.onAddSub} />]}
+            }), <AddRow key="+" compact label={t('B22.addSub')} onPress={p.onAddSub} />]}
           </ListCard>
         </>
       ) : null}
       <Section title={t('B22.sections.rules')} />
       <ListCard inset="none">
         {[...rules.map((r) => <RuleRow key={r.id} r={r} tree={p.data.tree} onPress={() => p.onRule(r)} />),
-          <AddRow key="+" label={t('B22.addRule')} onPress={p.onAddRule} />]}
+          <AddRow key="+" compact label={t('B22.addRule')} onPress={p.onAddRule} />]}
       </ListCard>
       {!userRules.length ? <Txt v="caption" tone="secondary" style={{ marginTop: 8, marginHorizontal: 4 }}>{t('B22.noRule')}</Txt> : null}
     </Page>
@@ -160,7 +161,7 @@ export function NameSheet({ open, title, initial, withBadge, initialBadge, onClo
   return (
     <Sheet open={open} onClose={onClose} title={title}
       footer={<Button label={t('B22.save')} block disabled={!ok} onPress={() => onSave(name.trim(), withBadge ? badge : null)} />}>
-      <Input label={t('B22.name')} value={name} onChangeText={setName} maxLength={40} autoFocus={!withBadge} />
+      <Input onSheet label={t('B22.name')} value={name} onChangeText={setName} maxLength={40} autoFocus={!withBadge} />
       {withBadge ? <BadgePicker value={badge} onChange={setBadge} /> : null}
     </Sheet>
   );
@@ -218,7 +219,7 @@ export function RuleSheet({ open, rule, tree, defaultCategory, onClose, onSave, 
   return (
     <Sheet open={open} onClose={onClose} title={t('B22.ruleSheet')}
       footer={<Button label={t('B22.save')} block disabled={!ok} onPress={() => onSave(pattern, cat)} />}>
-      <Input label={t('B22.ruleField')} value={pattern} onChangeText={setPattern} autoCapitalize="characters" maxLength={60} />
+      <Input onSheet label={t('B22.ruleField')} value={pattern} onChangeText={setPattern} autoCapitalize="characters" maxLength={60} />
       <Txt spec={{ size: 13, lineHeight: 18, weight: 600 }} tone="secondary" style={{ marginTop: 16, marginBottom: 4 }}>{t('B22.ruleCategory')}</Txt>
       <Pressable accessibilityRole="button" accessibilityLabel={`${t('B22.ruleCategory')} ${tree.name(cat)}, ${t('A3.change')}`} onPress={() => setPicking(true)}
         style={{ flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 56 }}>

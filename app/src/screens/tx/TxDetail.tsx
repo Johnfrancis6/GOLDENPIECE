@@ -8,7 +8,7 @@
 import { ScrollView, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { T, useTheme } from '../../theme';
-import { CategoryBadge, EmptyState, Icon, ListCard, ListRow, Tag, TopBar, Txt, initials, institutionColour } from '../../ui';
+import { CategoryBadge, EmptyState, Icon, ListCard, ListRow, Tag, TopBar, Txt, initials, institutionColour, useLargeFont } from '../../ui';
 import { useT, type StringKey } from '../../i18n';
 import type { TxRow } from '../../lib/sync';
 import { formatAmount, formatDate, formatTime } from '../../lib/format';
@@ -102,6 +102,8 @@ function Hero({ r, hidden, tz }: { r: TxRow; hidden: boolean; tz: string }) {
 function CategoryCard({ r, queued, onPress }: { r: TxRow; queued: boolean; onPress: () => void }) {
   const { c } = useTheme();
   const t = useT();
+  // 200 % font: the badge gives its width to the words (D12, no word cut); the hero above already shows it
+  const large = useLargeFont();
   const name = (r.category_id ? categoryName(r.category_id, t.lang) : null) ?? t('category.uncategorised');
   const src = (`A3.source.${r.category_id ? r.category_source ?? 'none' : 'none'}`) as StringKey;
   const srcText = t(src) === src ? t('A3.source.keyword') : t(src);
@@ -110,13 +112,9 @@ function CategoryCard({ r, queued, onPress }: { r: TxRow; queued: boolean; onPre
       <Txt v="caption" tone="secondary" weight={600} style={{ marginBottom: 8, marginLeft: 4 }}>{t('A3.category')}</Txt>
       <ListCard>
         <ListRow title={name} subtitle={srcText} onPress={onPress} a11yLabel={`${t('A3.category')} ${name}, ${srcText}${queued ? `, ${t('A3.queued')}` : ''}, ${t('A3.change')}`}
-          leading={<CategoryBadge category={badgeKey(r.category_id)} />}
-          trailing={
-            <View style={{ alignItems: 'flex-end', gap: 4 }}>
-              <Txt v="body" weight={600} color={c.brand.text}>{t('A3.change')}</Txt>
-              {queued ? <Tag label={t('A3.queued')} icon="clock" /> : null}
-            </View>
-          } />
+          leading={large ? undefined : <CategoryBadge category={badgeKey(r.category_id)} />}
+          value={<Txt v="body" weight={600} color={c.brand.text}>{t('A3.change')}</Txt>}
+          valueSub={queued ? <Tag label={t('A3.queued')} icon="clock" /> : undefined} />
       </ListCard>
     </View>
   );

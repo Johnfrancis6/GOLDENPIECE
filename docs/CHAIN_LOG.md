@@ -1125,3 +1125,54 @@ Screenshots (360 × 800, scale 1, quantised, from `expo export -p web`): `docs/s
 ### Next: B7.2 — Transaction detail + categories (same branch, plan above unchanged)
 
 Start: `cd app && npm ci`; read `design/blocks/b22-categories-rules.md`, `b15-why-sheet.md` (A3 "Pourquoi ?" link), the A3/A4 copy in `design/copy/fr-en.md`, and API.md §2.3 (`get_transaction`, `set_category`, `preview_rule` — not built server-side yet: if the Supabase token is still dead, build the app side against the documented contract + outbox, mark the RPCs blocked). Wire `TxRowView` `onPress` in `AccountDetail` and Home recent rows to the new A3 route. Gallery: `/gallery/accounts`; screenshots: `node scripts/b7-screens.mjs http://localhost:8090` against an `expo export -p web` build served with COOP/COEP headers.
+
+---
+
+## B7.2 — Transaction detail + categories · 2026-11-30 · branch `build/b7-accounts-spending-markets`
+
+Started by B7.1's hand-over prompt. Supabase Management token still `401` (B9.5 blocked 1): app side only, built against the documented contract + outbox; server routes marked blocked below.
+
+### Done
+
+| Step | Where | State |
+|---|---|---|
+| 1. **A3 operation detail** `/tx/[id]`: C12 header "Opération", hero (C21 badge 56 or payee monogram, payee titleSection, signed amountHero, "28 nov. 2026 · 11:42", C14 En attente / Alerte), alert row "Pourquoi cette alerte ?" (flagged rows), category card (C6 row: badge, name, source "Classée par vous / une de vos règles / automatiquement / par l'IA", "Modifier", C14 "en attente" while the change is queued), B20-style key-value card (account, status, type from `op_type`, payee / sender, masked number, label, value date, charges, balance after, reference — local row first, `get_transaction` extras when online, best effort); missing row → C19. Home recent rows and A2 rows now open A3 | `src/screens/tx/TxDetail.tsx`, `src/app/tx/[id].tsx`, `HomeScreen.tsx`, `account/[id].tsx` | done |
+| 2. **A4 category change**: tall C9 picker (C2 search, one section per top-level category with its small badge, "Courses (toute la catégorie)" + indented sub-categories, selected orange + check) → if other operations share the label, short C9 "Appliquer aux 7 opérations similaires ?" (text with the new category SemiBold, 3 preview rows + "et 4 de plus", C16 "créer une règle" checked by default, primary "Appliquer aux 7" + secondary "Seulement celle-ci" pinned) → **one** outbox `set_category` (similar ids + rule) and local write at once; close / swipe / back = "Seulement celle-ci"; toasts "7 opérations classées dans Supermarché · Règle créée" (+ "En attente de connexion" offline) | `src/screens/tx/CategorySheets.tsx`, `src/lib/catstore.ts` | done |
+| 3. **B22 Catégories et règles (D4)**: `/categories` (large title, one list card, "4 sous-catégories · 3 règles", "+ Créer une catégorie" → name + icon sheet), `/categories/[id]` (badge 56 + name 26/34 + "118 000 F ce mois · 69 opérations", Sous-catégories card with counts and "+ Ajouter", Règles card of sentences with "Proposée par l'IA" chip on `ai` rules, "+ Ajouter une règle", no-rule line), `ellipsis` menu on user categories (Renommer, Changer l'icône, Supprimer), rule sheet (field, category as a step inside the sheet, "Supprimer la règle", "Enregistrer"), sub-category sheet, **C10 Dialog** (new `src/ui/Dialog.tsx`) for delete "Les 4 opérations passeront dans Courses." Entry: Settings placeholder row "Catégories et règles" (S5 Aperçu row comes with B7.3) | `src/screens/categories/Categories.tsx`, `src/app/categories/*`, `src/state/categories.ts` | done |
+| 4. **Local store + tests**: SQLite schema v2 (`user_categories`, `rules`, `tx_pending`); `Tree` (defaults + user categories, B22 order, badges, families); matching = `core.norm_text` / `core.rule_matches` port; similar operations by folded payee/label; queued category changes stay on top of synced rows until the server answers (applied → overlay ends; conflict / rejected → old category back); **`mutations.unknown_rpc` parks the item** (kept, retried at next app open) instead of dropping the user's change; user categories reach row names, badges and A2 filters | `src/lib/categories.ts`, `catstore.ts`, `sync.ts`, `db/schema.ts`, `txlist.ts`, `__tests__/categories.test.ts` | done |
+
+Checks: `npx jest` **113 passed** (+15: folding, contains/equals, rule pick, similar key, tree order/badges/families, similar ops on node:sqlite, set_category → outbox + rule + overlay through a sync, applied / conflict, parking, rule CRUD, delete category moves ops and rules, month stats, server copy merge); `tsc --noEmit`, `expo lint` clean.
+Screenshots (360 × 800, scale 1, quantised, `expo export -p web`, gallery `/gallery/categories?v=…`): `docs/screens/b7/b7.2-*.png` — A3 dark / light / 200 % / alert / credit light / queued / missing, A4 picker dark / light, apply dark / light 200 %, D4 list dark / light / loading, category light / dark 200 % / user / no rule, rule sheet, delete dialog. `scripts/b7-screens.mjs` now shoots them too.
+
+### Measured (2026-11-30)
+
+- 1,000-row A2 scroll re-run (web build in this container's Chromium, not the Tecno): **2.3 % frames > 25 ms** (B7.1: 1.8 %), 57 rows in the DOM.
+- No live check on dev: `set_category` & co. are not routed by `apply_mutations` yet (blocked below); the app keeps the changes locally and parks the items.
+
+### Decisions [B7.2] (one line each, delegated D10 / composed)
+
+- A3 composed as A2's summary centred (badge 56 + name + amountHero) + C6 category row + B20-style key-value card; no "notes" row (no notes field in DATA_MODEL).
+- "Modifier" sits in the C6 value slot (stacks under the title at 200 %); at 200 % the category row drops its badge so "automatiquement" is never cut (D12).
+- "Pourquoi cette alerte ?" opens the placeholder for now: the B15 sheet needs G8 + the reason copy and belongs to the alerts centre — **moved to B8.1** (refines the B8 plan).
+- The "apply to similar" choice is asked **before** writing (one mutation, no second `base_version` conflict); closing = "Seulement celle-ci" as B22 says.
+- Similar = same payee (else label), case and accents folded, whatever the old category; rule proposed = `remittance contains <PAYEE IN CAPITALS>`.
+- User category "icon and colour" = one of the 12 validated C21 badges (no new colour or icon); sub-categories inherit the parent's badge.
+- Header menu only on user categories (default categories cannot be renamed server-side); "Changer l'icône" only on top-level ones.
+- Delete confirm = C10 dialog (built here, `component.dialog` tokens); counts every operation of the category and its children (not only this month).
+- Fields inside a C9 sheet use `surface3` in dark (the field fill `surface2` equals the sheet fill `#181818`: invisible boundary otherwise) — `Input onSheet`.
+- Menu → rename switches sheets (one closes as the other opens): no sheet over a sheet, a short overlap during the close animation.
+
+### Blocked
+
+- **Server side of B7.2** (needs the Supabase token, B9.5 blocked 1): `api.get_transaction`, `api.get_categories`, routes `set_category` / `upsert_rule` / `delete_rule` / `upsert_category` in `apply_mutations` (args in API.md §2.11), and the schema change `core.user_categories.parent_id` nullable (top-level user categories). Until then the app works on its local copy and parks the queued items.
+- Phone measurements (DEVICE_TEST #6, #7): no phone in the chain.
+
+### Defects open
+
+- Supabase Management tokens expired (B9.5) — still `401` on 2026-11-30.
+- `get_categories` is not fetched yet (`CategoryStore.applyServer` is ready and tested): wire it with the server RPC.
+- Web only: FlashList dev warning on `collapsable` (no effect on Android).
+
+### Next: B7.3 — Spending S5 Aperçu + Flux (same branch, plan above unchanged; B8.1 gains the B15 "Pourquoi ?" sheet)
+
+Start: `cd app && npm ci`; read `design/screens/s5-spending.md`, `design/blocks/b7-stat-tiles.md`, `b8-chart-frame.md`, G3 / G5 in `design/charts` (or tokens `chart.*`), API.md `get_spending` / `get_flows` (not built server-side: compute from the local SQLite rows + `monthRange()` in `src/lib/txlist.ts` if the token is still dead, mark the RPCs blocked). The S5 "Catégories et règles" row opens `/categories` (B7.2). Gallery pattern: `src/app/gallery/categories.tsx`; screenshots: add to `scripts/b7-screens.mjs`, quantise with PIL (128 colours).

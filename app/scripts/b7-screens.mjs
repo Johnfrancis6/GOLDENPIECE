@@ -46,6 +46,23 @@ for (const [name, q] of SHOTS) {
   console.log('shot', name);
 }
 
+// B7.2: operation detail, category change, categories and rules
+const SHOTS2 = [
+  ['b7.2-a3-dark', 'v=tx&scheme=dark'], ['b7.2-a3-light', 'v=tx&scheme=light'], ['b7.2-a3-dark-200', 'v=tx&scheme=dark&scale=2'],
+  ['b7.2-a3-alert', 'v=tx-alert&scheme=dark'], ['b7.2-a3-credit-light', 'v=tx-credit&scheme=light'], ['b7.2-a3-queued', 'v=tx&scheme=dark&queued=1'],
+  ['b7.2-a3-missing', 'v=tx-missing&scheme=dark'], ['b7.2-a4-picker', 'v=picker&scheme=dark'], ['b7.2-a4-picker-light', 'v=picker&scheme=light'],
+  ['b7.2-a4-apply', 'v=apply&scheme=dark'], ['b7.2-a4-apply-light-200', 'v=apply&scheme=light&scale=2'],
+  ['b7.2-d4-list', 'v=list&scheme=dark'], ['b7.2-d4-list-light', 'v=list&scheme=light'], ['b7.2-d4-loading', 'v=list-loading&scheme=dark'],
+  ['b7.2-d4-cat-light', 'v=cat&scheme=light'], ['b7.2-d4-cat-dark-200', 'v=cat&scheme=dark&scale=2'], ['b7.2-d4-cat-user', 'v=cat-user&scheme=dark'],
+  ['b7.2-d4-cat-norule', 'v=cat-norule&scheme=dark'], ['b7.2-d4-rule-sheet', 'v=rule&scheme=dark'], ['b7.2-d4-delete-dialog', 'v=dialog&scheme=dark'],
+];
+for (const [name, q] of SHOTS2) {
+  await page.goto(`${base}/gallery/categories?${q}&opening=0`, { waitUntil: 'networkidle' });
+  await page.waitForTimeout(1500);
+  await page.screenshot({ path: `${out}${name}.png` });
+  console.log('shot', name);
+}
+
 // filters: search "marche" + "Sorties" chip on the detail list
 await page.goto(`${base}/gallery/accounts?v=detail&scheme=dark&opening=0`, { waitUntil: 'networkidle' });
 await page.waitForTimeout(1500);

@@ -18,10 +18,12 @@ export type InputProps = Omit<TextInputProps, 'style'> & {
   strengthLabel?: string;
   variant?: 'field' | 'search';
   disabled?: boolean;
+  /** Inside a C9 sheet (fill #181818 = the field's own fill in dark): the field takes surface3 (B7.2). */
+  onSheet?: boolean;
   ref?: Ref<ComponentRef<typeof TextInput>>;
 };
 
-export function Input({ label, help, error, leadingIcon, password, strength, strengthLabel, variant = 'field', disabled, onFocus, onBlur, value, onChangeText, ref, ...rest }: InputProps) {
+export function Input({ label, help, error, leadingIcon, password, strength, strengthLabel, variant = 'field', disabled, onSheet, onFocus, onBlur, value, onChangeText, ref, ...rest }: InputProps) {
   const { c, scheme } = useTheme();
   const tk = useTk();
   const t = useT();
@@ -29,7 +31,7 @@ export function Input({ label, help, error, leadingIcon, password, strength, str
   const [focus, setFocus] = useState(false);
   const [shown, setShown] = useState(false);
   const search = variant === 'search';
-  const fill = search ? c.surface3 : tk(IN.fill);
+  const fill = search || (onSheet && scheme === 'dark') ? c.surface3 : tk(IN.fill);
   const borderColour = error ? c.loss : focus ? c.focus : scheme === 'light' && !search ? 'rgba(0,0,0,0.10)' : 'transparent';
   const borderWidth = error || focus ? IN.focus.width : scheme === 'light' && !search ? 1 : 0;
   const lead = search ? 'search' : leadingIcon;
