@@ -1229,10 +1229,18 @@ Screenshots (360 × 800, scale 1, quantised 128 colours, `expo export -p web`): 
 
 ### Defects open
 
-- Supabase Management tokens expired (B9.5) — still `401` on 2026-11-30.
+- Supabase Management token: `401` at the start of B7.3, **`200` at its end** (proxy picked up Franco's renewed token, B9.5 addendum) — blocked item 1 is lifted for sessions too.
 - S5 on a web preview without SQLite shows the empty month (no engine).
 - Web only: FlashList dev warning on `collapsable` (unchanged).
 
-### Next: B7.4 — Budgets (same branch, plan above unchanged)
+### Plan refined (token back): parts after B7.3
 
-Start: `cd app && npm ci`; read `design/blocks/b6-budget-ring.md` (D3 rows, empty state), `b18-form.md` (budget form), S5 §2 Budgets row, API.md §2.6 `get_budgets` / `upsert_budget` (not built server-side: if the token is still dead, store budgets locally + outbox `upsert_budget`, compute `spent` with `aggregate()` / `sums()` from `src/lib/spending.ts`, mark the RPCs blocked). Replace `BudgetsPlaceholder` in `src/screens/spending/SpendingScreen.tsx`; route `onCreateBudget` in `src/app/(tabs)/spending.tsx` to the B18 form. Gallery: `/gallery/spending?v=budgets`; screenshots: `node scripts/b7-screens.mjs http://localhost:8090 ../docs/screens/b7/ b7.3` pattern (add a `b7.4` part), served with COOP/COEP headers from an `expo export -p web` build.
+| Part | Steps |
+|---|---|
+| **B7.4 Server side of B7.2 + B7.3** (new, token works again) | 1. Migration: `core.user_categories.parent_id` nullable (top-level user categories), `badge`; `api.get_transaction`, `api.get_categories`. 2. `apply_mutations` routes `set_category` (similar ids + optional rule, `base_version` conflict), `upsert_rule`, `delete_rule`, `upsert_category` (hide + `move_to`), args as API.md §2.11; parked outbox items then apply. 3. `api.get_spending` / `api.get_flows` in SQL with the API.md §2.6 definitions (same numbers as `src/lib/spending.ts`: a pgTAP or SQL check on a seeded month). 4. App: fetch `get_categories` → `CategoryStore.applyServer`; S5 may keep the local computation (offline-first) — compare one live month local vs server and log it. |
+| **B7.5 Budgets** (was B7.4) | unchanged steps; `get_budgets` / `upsert_budget` built server-side in this part. |
+| **B7.6 Markets watchlist + close** (was B7.5) | unchanged steps; creates **B8.1**. |
+
+### Next: B7.4 — Server side of B7.2 + B7.3 (same branch)
+
+Start: check `curl https://api.supabase.com/v1/projects/ynabfjwcdmaxfnppjtla` answers 200 (if 401: mark blocked, do B7.5 Budgets app-side instead and tell Franco once). Read DATA_MODEL §2.4, API.md §2.3 / §2.6 / §2.11, the existing `apply_mutations` migration under `supabase/migrations/`, `app/src/lib/catstore.ts` (outbox args) and `app/src/lib/spending.ts` (definitions). Apply migrations to `goldenpiece-dev` only (ref `ynabfjwcdmaxfnppjtla`). Then B7.5 Budgets: read `design/blocks/b6-budget-ring.md`, `b18-form.md`, S5 §2 Budgets; replace `BudgetsPlaceholder` in `src/screens/spending/SpendingScreen.tsx`.
