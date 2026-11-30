@@ -17,16 +17,21 @@ const FR = T.block.chartFrame;
 
 export type Section = 'overview' | 'flows' | 'budgets';
 export const SECTIONS: Section[] = ['overview', 'flows', 'budgets'];
+const SECTIONS_S5 = SECTIONS;
 
-export function SectionPills({ value, onChange }: { value: Section; onChange: (s: Section) => void }) {
+/** C12 section pills; S5 by default, S4 passes its own `items` + `ns` (label keys `${ns}.${item}`). */
+export function SectionPills<S extends string = Section>({ value, onChange, items, ns = 'S5.pill' }: {
+  value: S; onChange: (s: S) => void; items?: readonly S[]; ns?: string;
+}) {
   const { c } = useTheme();
   const t = useT();
+  const SECTIONS = (items ?? (SECTIONS_S5 as unknown as readonly S[]));
   return (
     <ScrollView horizontal showsHorizontalScrollIndicator={false} accessibilityRole="tablist"
       contentContainerStyle={{ paddingHorizontal: M, gap: PILLS.gap }}>
       {SECTIONS.map((s, i) => {
         const on = s === value;
-        const name = t(`S5.pill.${s}`);
+        const name = t(`${ns}.${s}` as Parameters<typeof t>[0]);
         return (
           <Pressable key={s} accessibilityRole="tab" accessibilityState={{ selected: on }} onPress={() => onChange(s)}
             accessibilityLabel={t('S5.pillA11y', { name, i: i + 1, n: SECTIONS.length })} hitSlop={4}

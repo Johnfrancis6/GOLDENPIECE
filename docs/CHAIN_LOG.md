@@ -1342,3 +1342,82 @@ Screenshots (360 × 800, scale 1, quantised 128 colours, `expo export -p web` se
 ### Next: B7.6 — Markets watchlist + close (same branch, plan unchanged)
 
 Start: `cd app && npm ci`; read `design/blocks/b9-quote-row.md`, the P7 / markets parts of `design/screens/s4-placements.md`, API.md §2.5 (`get_markets`, watchlist), DATA_MODEL §2.5. Build the watchlist (B9 rows + G2 sparklines, add / remove / reorder, instrument search — server RPCs + outbox routes if missing, migration via `python3 scripts/sb_api.py migrate`, pgTAP), the data-budget check (2-day script in DEVICE_TEST + web measurement of sync payloads, ≤ 1 MB/day; `get_categories` 6.7 KB is a candidate to trim), then the B7 summary in CHAIN_LOG, PR #13 ready for review, and create **B8.1** (new branch `build/b8-…` from this one, B8 plan by block and step first; B8 includes S6 alerts with the budget kind and device push rendering of `budget80` / `budget100`).
+
+---
+
+## B7.6 — Markets (P7) + B7 close · 2026-11-30 · branch `build/b7-accounts-spending-markets`
+
+Started by B7.5's hand-over prompt. Supabase Management API **200**; no migration needed (the B3 `get_markets` already carries `spark_30d`, `change_30d_pct`, `freshness`, `proxy_of`, `attributions`).
+
+### Done
+
+| Step | Where | State |
+|---|---|---|
+| 1. **S4 frame** (Placements tab, was a placeholder): large title, eye + `plus` (C9 short sheet: achat / vente, bien immobilier, dette → `/soon` until B8), C8 state banner, C12 pills **Portefeuille · Marchés · Risque · Performance** (D5; `SectionPills` made generic), cross-fade; the 3 other pills show "Bientôt" until B8 | `src/screens/placements/PlacementsScreen.tsx`, `src/app/(tabs)/placements.tsx` | done |
+| 2. **P7 Marchés**: freshness sentence on top ("Cours différés (~15 min) · au 30 nov., 19:19 · variation sur 1 mois", newest delayed `as_of`), one B9 list card per group in the S4 order (Indices, Métaux, Agriculture, Devises, Énergie, Crypto), sources line from `attr.*`; **B9 rows**: name + full C14 subtitle (Proxy : SPY ≈ S&P 500 / Prix mensuel de référence / Parité fixe / Cours du {date} beyond 7 days), G2 56 × 32 with area (flat grey when the change rounds to 0,0 %), price in its own currency + unit over the 1-month change; 200 %: value under the name, sparkline kept; C18 rows while loading, C19 failed + retry with no cache, cached prices + offline banner | same + `src/lib/markets.ts` | done |
+| 3. **Data**: `useMarkets` → `get_markets` through the etag payload cache when Marchés is shown (60 s gap) and on pull; never on the Home refresh | `src/state/markets.ts` | done |
+| 4. **Data budget**: `app/scripts/data-budget.mjs` (live, dev) + DEVICE_TEST #8 (2-day phone run) and #9 (Marchés) | `docs/DEVICE_TEST.md`, API.md §2.5 / §2.13 | done |
+| 5. Screenshots `docs/screens/b7/b7.6-*.png` (13): P7 dark / light / dark 200 % / light 200 % / EN / loading / failed / offline / stale / FX + energy / crypto + sources; S4 "Bientôt" pill; `+` sheet. `scripts/b7-screens.mjs … b7.6` | `docs/screens/b7/` | done |
+
+Checks: `npx jest` **156 passed + 1 live skipped** (+8: B9 price formats FR / EN incl. the validated examples, FX 4 decimals, flat rule, subtitles, stale, group order, freshness, attributions, spoken price), `tsc`, `expo lint` clean.
+
+### Measured (2026-11-30, dev, `node app/scripts/data-budget.mjs`)
+
+- `get_markets`: 32 instruments, 14.8 KB raw / **4.1 KB gzip**; `not_modified` 66 B.
+- New `dakar_salaried` demo: **first sync 90 KB** on the wire (991 rows in 5 pages, 594 KB raw → 63 KB gzip); open with all etags `not_modified` **13 KB** (6 calls; ≈ 2.1 KB headers each dominate); open with Home + markets changed **18 KB**.
+- Day model (10 opens + 2 pulls): **≈ 145 KB typical, ≈ 175 KB worst case → ≈ 350 KB over 2 days** (budget 1 MB/day). `get_categories` is 1.3 KB gzip: no trim needed (B7.4 defect closed).
+
+### Decisions [B7.6] (one line each)
+
+- **No watchlist add / remove / reorder / search** (the B7 plan line): the validated P7 is the fixed grouped universe (S4 §2, B9 §1) and inventing a screen is not allowed; instrument search lives in P3 (B8, `api.search_instruments` exists since B3).
+- Placements opens on **Marchés** until B8 builds Portefeuille (then the default becomes Portefeuille, S4 order).
+- At ≥ 150 % font the S4 header puts the eye and `+` on their own line above the title ("Placements" at 200 % pushed `+` off screen).
+- Prices: peg 3 decimals, ≥ 1 000 none, ≥ 1 two, < 1 four; FX rates under 10 four ("1,0889 $"); symbols $ € F £ ₦ GH₵; `bbl` shown as "$/b" (S4 preview).
+- Proxy subtitle only on ETF rows (`proxy_of` on `GLD` / `USO` names the underlying, so "Proxy : GLD ≈ Or").
+- Freshness sentence uses the newest delayed quote (Home's B9 strip would use the oldest; S2 v2 has no market strip).
+- Sources: the `attr.*` sentences in the profile language, one per line under "Sources" (preview showed "données de démonstration").
+- A P7 row tap opens `/soon` with the instrument name until P6 (B8).
+- Change "0 %" (F6) rather than the B9 preview's "0,0 %".
+
+### Blocked
+
+- Phone measurements (DEVICE_TEST #6 scroll, #8 data, #9 Marchés; Sankey fps): no phone in the chain.
+
+### Defects open
+
+- Instrument names come in the profile language from the server; the EN gallery shot uses the FR fixture (expected).
+- FlashList web `collapsable` dev warning; `core.pick_category` unused: unchanged.
+
+---
+
+## B7 summary — Accounts, spending, markets (B7.1 → B7.6) · PR #13
+
+| BUILD_PLAN B7 "Done" | State |
+|---|---|
+| 1,000-transaction list scroll ≤ 5 % dropped frames | web Chromium **1.8 %** (B7.1); phone: DEVICE_TEST #6, waits for Franco |
+| Sankey ≥ 45 fps scrub | web renders, scrub works (B7.3); phone frame budget: DEVICE_TEST, waits for Franco |
+| data ≤ 1 MB/day over a 2-day test | web measurement **≈ 175 KB/day worst case** (B7.6); phone: DEVICE_TEST #8 |
+| Scope: link account, accounts, transactions (FlashList, search, filters), detail, category change + rules, spending month, Sankey, budgets + 80/100 % alerts, categories editor, markets | **built** B7.1-B7.6 (markets = P7 grouped list; no watchlist editing, see B7.6 decisions) |
+
+Server side added in B7: migrations `20261202000100_categories_spending`, `20261203000100_budgets`, `…0200_budgets_version` (applied to dev; pgTAP categories_spending 39, budgets 36). App: S3 Comptes + A2 + link flow, A3 transaction detail, A4 category sheet, D4 categories and rules, S5 Aperçu / Flux / Budgets, B18 budget form, S4 frame + P7.
+
+Left for B8: S6 alerts (B4 card incl. kind `budget`), B15 "Pourquoi ?" sheet from A3, device push rendering of `budget80` / `budget100` (N 5a / 5b), P6 (row tap), the S4 `+` actions, Portefeuille / Risque / Performance.
+
+### Plan by block and step — B8 Wealth, risk, performance, alerts, push, card OCR (branch `build/b8-wealth-alerts-push`, one draft PR)
+
+Read first: `design/screens/s4-placements.md` (P1-P9), `s6-alerts.md`, `s7-settings.md`, `n-notifications.md`, blocks B1, B4, B7, B8, B10-B16, B23, charts G1 / G4 / G6 / G7; API.md §2.4, §2.7-§2.10; BUILD_PLAN B8. Server RPCs mostly exist (B3-B5: `get_portfolio`, `get_asset`, `search_instruments`, `get_risk`, `get_performance(_custom)`, `upsert_debt`, alerts RPCs, `notify`); missing `apply_mutations` routes (`add_trade`, `upsert_real_estate`, `add_valuation`) are built in the part that needs them.
+
+| Part | Steps (each with a Jest test or a 360 × 800 web-preview screenshot, light + dark) |
+|---|---|
+| **B8.1 Portefeuille (P1 + P2)** | 1. `get_portfolio` via the payload cache; Placements opens on Portefeuille. 2. B1-style hero "Valeur nette" + "?" (B12). 3. "Répartition" G4 donut + B11 (Classe · Devise · Pays). 4. B10 groups Placements / Immobilier / Dettes; empty / loading / hidden / 200 % states. |
+| **B8.2 P6 asset detail + P3 add trade** | 1. P6 (`get_asset`): hero, B8 range chips 3M · 1A · 5A, G1 line / G6 Skia candles, Ma position, Chiffres clés; P7 and B10 rows open it. 2. P3 B18 Achat · Vente with instrument search (`search_instruments`), sale > holding refused. 3. Outbox `add_trade` + server route (migration, pgTAP). |
+| **B8.3 Real estate + debts** | 1. P4 B18 bien immobilier + "Nouvelle estimation". 2. P5 dette (B18, `upsert_debt` exists). 3. Routes `upsert_real_estate`, `add_valuation` (migration, pgTAP). 4. S4 `+` sheet wired. |
+| **B8.4 Risque + Performance (P8, P9)** | 1. P8: C8 concentration banner, B7 tiles + VaR/CVaR sheet, G1 drawdown, Concentration + threshold sheet, Exposition, Hors calcul. 2. P9: period bar, TWR / TRI tiles, G7 Par actif · Par classe, Effet de change. 3. Custom period (≤ 1 s, skeletons). |
+| **B8.5 Alerts centre (S6) + "C'est vous ?"** | 1. S6 list (B4 cards incl. kind `budget`), L1 detail. 2. B13 "C'est vous ?" flow + B14 bank notified. 3. B15 "Pourquoi ?" sheet (from A3 and S6). 4. Realtime refresh of S6. |
+| **B8.6 Push (FCM v1)** | 1. expo-notifications, token registration, channels, actions (N). 2. Rendering incl. `budget80` / `budget100`, deep links. 3. "event → push ≤ 5 s p95 over 50 injected events" measured from `ops.push_log`. Needs Franco: FCM V1 key uploaded to Expo (ask once if missing, mark blocked). |
+| **B8.7 Settings (S7)** | 1. B16 list, B23 devices (revoke). 2. Export, delete account, demo reset. 3. Lock / privacy rows already built → wired. |
+| **B8.8 Card OCR + close** | 1. Card OCR + parser + bench screen, bench results recorded. 2. APK per ABI ≤ 30 MB (EAS build if `EXPO_TOKEN` works). 3. CHAIN_LOG B8 summary, PR ready, create **B10.1**. |
+
+### Next: B8.1 — Portefeuille (new branch `build/b8-wealth-alerts-push` from `build/b7-accounts-spending-markets`)
+
+Start: `cd app && npm ci`; read `design/screens/s4-placements.md` §2 Portefeuille, `design/blocks/b1-networth-header.md`, `b10-holding-rows.md`, `b11-allocation-list.md`, `b12-help-sheet.md`, `design/charts/` G4, API.md §2.4 (`get_portfolio`). The S4 frame is `app/src/screens/placements/PlacementsScreen.tsx` (replace the "Bientôt" body for `portfolio`, set the default pill in `app/src/app/(tabs)/placements.tsx` to `portfolio`). Open a draft PR for B8.

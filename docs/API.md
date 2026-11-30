@@ -95,6 +95,8 @@ Size ≈ 2.5 KB; `not_modified` most opens.
 
 `api.get_markets(p_etag)` → `groups[{key: 'indices'|'metals'|'energy'|'agri'|'crypto'|'fx', items[{instrument_id, name, class, currency, unit, price, change_pct, change_30d_pct, spark_30d[≤30], as_of, freshness: 'delayed'|'daily'|'monthly'|'peg', proxy_of}]}]`, `attributions[]` (i18n keys `attr.*`). **As built in B3**: `change_30d_pct` + `spark_30d` added for design B9 (Home strip and P7 show change and sparkline over 1 month); names in the profile language; the `fx` group holds `EURXOF` (peg, constant) and `USDXOF` (655.957 / ECB-or-hourly USD rate) — one row covers XOF and XAF (same parity). Home's 5-quote strip is a client-side pick from this payload (`SPY`, `XAU`, `COCOA`, `BTC`, `EURXOF`) until `get_home` (B4/B5) embeds it. Size: see CHAIN_LOG B3 (measured).
 
+**App use (B7.6)**: P7 Marchés (S4) calls `get_markets` through the payload cache with its etag when the section is shown (not again within 60 s) and on pull — never on the Home refresh. Measured on dev 2026-11-30: 32 instruments, **14.8 KB raw / 4.1 KB gzip**, `not_modified` 66 B. The app formats prices in the instrument's currency and unit (`unit` `oz|bbl|t|lb` → `$/oz`, `$/b`, `$/t`, `$/lb`), shows `change_30d_pct` + `spark_30d` (B9), subtitles from `freshness` / `proxy_of` (proxy only on `class = 'etf'`) and the date when a delayed/daily `as_of` is older than 7 days; `attributions` keys are read from `shared/i18n` `attr.*`. No watchlist RPC: the validated P7 is the fixed grouped universe (CHAIN_LOG B7.6).
+
 ### 2.6 Spending (§2.5)
 
 | Screen | Call | Response | Size |
@@ -210,6 +212,8 @@ home 2.5 + 3 screens × 3 KB + 50 new transactions 3 KB + alerts 3 KB
 bootstrap + home + accounts + 12 months (≈ 2,200 rows = 11 pages ×
 12 KB) + portfolio + categories ≈ **160 KB** ≪ 2 MB (the bundled
 country list, fonts and tour data are in the APK).
+
+**Measured B7.6** (`app/scripts/data-budget.mjs`, anonymous `dakar_salaried` demo on dev, bodies gzip + ≈ 2.1 KB request/response headers per call, TLS not counted): first sync **90 KB** on the wire (991 rows, 5 pages of 200 = 594 KB raw → 63 KB gzip; `get_markets` 4.1, `get_categories` 1.3, `get_home` 1.1 KB gzip); an open with every etag `not_modified` **13 KB** (6 calls, headers dominate); an open where Home and markets changed **18 KB**; day model 10 opens + 2 pulls **≈ 145 KB typical, ≈ 175 KB worst case** (Home + markets new on every open) → **≈ 350 KB over 2 days** ≪ 1 MB/day. Realtime (alerts channel) adds its heartbeat while the app is in the foreground only. Phone check: DEVICE_TEST #8.
 
 ---
 

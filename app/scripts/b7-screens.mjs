@@ -1,8 +1,8 @@
 /**
  * B7 screenshots of the accounts gallery at 360 × 800 (scale 1) + a web
  * scroll timing of the 1,000-row list. Needs `npx expo start --web` running.
- *   node scripts/b7-screens.mjs [base=http://localhost:8081] [outDir=../docs/screens/b7] [only=b7.1|b7.3|b7.5]
- * (`only=b7.1` = the B7.1 / B7.2 shots + the scroll timing; `only=b7.3` = S5 spending; `only=b7.5` = budgets.)
+ *   node scripts/b7-screens.mjs [base=http://localhost:8081] [outDir=../docs/screens/b7] [only=b7.1|b7.3|b7.5|b7.6]
+ * (`only=b7.1` = the B7.1 / B7.2 shots + the scroll timing; `only=b7.3` = S5 spending; `only=b7.5` = budgets; `only=b7.6` = markets.)
  */
 import { mkdirSync } from 'node:fs';
 import { createRequire } from 'node:module';
@@ -168,6 +168,26 @@ if (want('b7.5')) {
   await goF('v=edit&scheme=light');
   await page.getByText('Supprimer le budget', { exact: true }).click(); await page.waitForTimeout(600);
   await page.screenshot({ path: `${out}b7.5-b18-delete.png` }); console.log('shot delete');
+}
+
+// B7.6: S4 frame + P7 Marchés (B9 rows)
+if (want('b7.6')) {
+  const goM = async (q) => { await page.goto(`${base}/gallery/markets?${q}&opening=0`, { waitUntil: 'networkidle' }); await page.waitForTimeout(1500); };
+  for (const [name, q, y] of [
+    ['b7.6-p7-dark', 'v=markets&scheme=dark'], ['b7.6-p7-light', 'v=markets&scheme=light'],
+    ['b7.6-p7-dark-200', 'v=markets&scheme=dark&scale=2'], ['b7.6-p7-light-200', 'v=markets&scheme=light&scale=2'],
+    ['b7.6-p7-en', 'v=markets&scheme=light&lang=en'], ['b7.6-p7-loading', 'v=loading&scheme=dark'],
+    ['b7.6-p7-failed', 'v=failed&scheme=light'], ['b7.6-p7-offline', 'v=markets&scheme=dark&offline=1'],
+    ['b7.6-p7-stale', 'v=stale&scheme=dark', 700], ['b7.6-p7-fx-crypto', 'v=markets&scheme=dark', 1500],
+    ['b7.6-p7-sources-light', 'v=markets&scheme=light', 4000], ['b7.6-s4-soon', 'v=soon&scheme=dark'],
+  ]) {
+    await goM(q);
+    if (y) { await scrollTo(y); await page.waitForTimeout(400); }
+    await page.screenshot({ path: `${out}${name}.png` }); console.log('shot', name);
+  }
+  await goM('v=markets&scheme=dark');
+  await page.getByLabel('Ajouter', { exact: true }).click(); await page.waitForTimeout(700);
+  await page.screenshot({ path: `${out}b7.6-s4-add-sheet.png` }); console.log('shot add sheet');
 }
 
 if (want('b7.1')) {
