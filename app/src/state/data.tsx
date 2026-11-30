@@ -5,7 +5,7 @@
  *  Foreground: outbox replay every 30 s, Realtime on `core.alerts` (RLS),
  *  reconnect (expo-network) → replay + refresh. Background: channel closed.
  */
-import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { AppState as RNAppState, Platform } from 'react-native';
 import * as Network from 'expo-network';
 import { useApp } from './app';
@@ -28,6 +28,10 @@ type DataCtx = {
   fetchedAt: number | null;
   now: number;
   txSynced: boolean;
+  /** Local cache engine (null in a web preview without SQLite). */
+  engine: SyncEngine | null;
+  /** Bumped after each transactions sync: lists on the local cache re-query. */
+  txVersion: number;
   refresh: () => Promise<void>;
 };
 
@@ -38,6 +42,25 @@ export function useData(): DataCtx {
   return c;
 }
 export const useDataMaybe = () => useContext(Ctx);
+
+// Screens pushed on the root stack (account detail, link flow) sit outside the
+// tabs' provider: they read the same value through this store.
+let shared: DataCtx | null = null;
+const subs = new Set<() => void>();
+function publish(v: DataCtx | null) {
+  shared = v;
+  subs.forEach((f) => f());
+}
+function subscribe(f: () => void) {
+  subs.add(f);
+  return () => { subs.delete(f); };
+}
+/** The tabs' data outside the tabs (null when signed out / not mounted yet). */
+export function useSharedData(): DataCtx | null {
+  const inside = useContext(Ctx);
+  const outside = useSyncExternalStore(subscribe, () => shared, () => shared);
+  return inside ?? outside;
+}
 
 export function DataProvider({ children }: { children: ReactNode }) {
   const { api, st, patch } = useApp();
@@ -51,6 +74,8 @@ export function DataProvider({ children }: { children: ReactNode }) {
   const [failed, setFailed] = useState(false);
   const [painted, setPainted] = useState(false);
   const [txSynced, setTxSynced] = useState(false);
+  const [engine, setEngine] = useState<SyncEngine | null>(null);
+  const [txVersion, setTxVersion] = useState(0);
   const [now, setNow] = useState(() => Date.now());
   const engineRef = useRef<SyncEngine | null>(null);
   const running = useRef<Promise<void> | null>(null);
@@ -88,7 +113,11 @@ export function DataProvider({ children }: { children: ReactNode }) {
       return;
     }
     if (e) {
-      try { await e.syncTransactions(); setTxSynced(true); } catch { /* next refresh */ }
+      try {
+        const n = await e.syncTransactions();
+        setTxSynced(true);
+        if (n > 0) setTxVersion((v) => v + 1);
+      } catch { /* next refresh */ }
       await readRecent();
     }
   }, [api, readRecent]);
@@ -111,6 +140,7 @@ export function DataProvider({ children }: { children: ReactNode }) {
       const e = await getEngine(api).catch(() => null);
       if (!live) return;
       engineRef.current = e;
+      setEngine(e);
       if (!e) setTxSynced(true); // no local DB: nothing to wait for
       if (e) {
         e.onReplay((ev) => {
@@ -187,7 +217,9 @@ export function DataProvider({ children }: { children: ReactNode }) {
 
   const state = freshness({ fetchedAt, online, failed, now });
   const value = useMemo<DataCtx>(() => ({
-    home, boot, recent, loading: !painted || (!home && !failed && online), state, fetchedAt, now, txSynced, refresh,
-  }), [home, boot, recent, painted, failed, online, state, fetchedAt, now, txSynced, refresh]);
+    home, boot, recent, loading: !painted || (!home && !failed && online), state, fetchedAt, now, txSynced, engine, txVersion, refresh,
+  }), [home, boot, recent, painted, failed, online, state, fetchedAt, now, txSynced, engine, txVersion, refresh]);
+  useEffect(() => { publish(value); }, [value]);
+  useEffect(() => () => publish(null), []);
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

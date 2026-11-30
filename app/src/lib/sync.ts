@@ -7,6 +7,7 @@
  */
 import type { Db } from './db/types';
 import { uuidv7 } from './uuid';
+import { PAGE, buildTxQuery, matchesQuery, type TxFilters } from './txlist';
 
 export class ApiError extends Error {
   constructor(public code: string, public messageKey: string, public status: number, public retryAfterS?: number) {
@@ -164,6 +165,16 @@ export class SyncEngine {
   async recentTransactions(limit = 3): Promise<TxRow[]> {
     return this.db.getAllAsync<TxRow>(
       "select * from transactions where status <> 'RJCT' order by booking_ts desc, id desc limit ?", limit);
+  }
+
+  /**
+   * A2 list page on the local cache. `offset` counts SQL rows scanned (the
+   * accent-insensitive search re-checks rows in JS), so pages never skip rows.
+   */
+  async queryTransactions(f: TxFilters, now: Date, tz: string, offset = 0, limit = PAGE): Promise<{ rows: TxRow[]; next: number; end: boolean }> {
+    const { sql, params } = buildTxQuery(f, now, tz, limit, offset);
+    const got = await this.db.getAllAsync<TxRow>(sql, ...params);
+    return { rows: got.filter((r) => matchesQuery(r, f.q)), next: offset + got.length, end: got.length < limit };
   }
 
   async lastSyncAt(): Promise<number | null> {

@@ -33,6 +33,7 @@ import HeartPulse from 'lucide-react-native/icons/heart-pulse';
 import History from 'lucide-react-native/icons/history';
 import House from 'lucide-react-native/icons/house';
 import Landmark from 'lucide-react-native/icons/landmark';
+import Link from 'lucide-react-native/icons/link';
 import Languages from 'lucide-react-native/icons/languages';
 import ListChecks from 'lucide-react-native/icons/list-checks';
 import LoaderCircle from 'lucide-react-native/icons/loader-circle';
@@ -94,6 +95,7 @@ export const ICONS = {
   history: History,
   house: House,
   landmark: Landmark,
+  link: Link,
   languages: Languages,
   'list-checks': ListChecks,
   'loader-circle': LoaderCircle,

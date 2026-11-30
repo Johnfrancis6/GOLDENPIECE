@@ -115,7 +115,7 @@ function RoundButton({ icon, label, onPress, dot, fill }: { icon: IconName; labe
   );
 }
 
-function StateBanner({ state, fetchedAt, now, tz, lang, onRetry }: { state: Freshness; fetchedAt: number | null; now: number; tz: string; lang: Lang; onRetry: () => void }) {
+export function StateBanner({ state, fetchedAt, now, tz, lang, onRetry }: { state: Freshness; fetchedAt: number | null; now: number; tz: string; lang: Lang; onRetry: () => void }) {
   const t = useT();
   if (state === 'fresh') return null;
   const age = fetchedAt ? formatAge(new Date(fetchedAt), new Date(now), tz, lang).toLowerCase() : '';

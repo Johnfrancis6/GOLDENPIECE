@@ -1,0 +1,22 @@
+/** A2 route: /account/<id> (one account) or /account/all (every account). */
+import { router, useLocalSearchParams } from 'expo-router';
+import { useApp } from '../../state/app';
+import { useSharedData } from '../../state/data';
+import { useT } from '../../i18n';
+import { countryByIso } from '../../lib/countries';
+import { AccountDetail } from '../../screens/accounts/AccountDetail';
+
+export default function AccountRoute() {
+  const { id } = useLocalSearchParams<{ id: string }>();
+  const { st, amountsHidden } = useApp();
+  const d = useSharedData();
+  const t = useT();
+  const tz = d?.boot?.profile.timezone ?? countryByIso(st.country)?.tz ?? 'Africa/Dakar';
+  const account = id === 'all' ? null : d?.home?.accounts.find((a) => a.id === id) ?? null;
+  const title = id === 'all' ? t('acc.allOps') : account?.display_name ?? '';
+  const back = () => (router.canGoBack() ? router.back() : router.replace('/accounts'));
+  return (
+    <AccountDetail key={id} accountId={id === 'all' ? null : id} account={account} title={title} hidden={amountsHidden} tz={tz} engine={d?.engine ?? null}
+      txVersion={d?.txVersion ?? 0} txSynced={d?.txSynced ?? false} onBack={back} />
+  );
+}

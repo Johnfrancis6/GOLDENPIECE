@@ -1,0 +1,29 @@
+{
+  "$comment": "Bundled B21 lists (offline). Mirror of ref.operators / ref.banks (batch/goldenpiece/generator/ref_seed.py). All fictitious.",
+  "operators": [
+    { "id": "kola_money", "name": "Kola Money" },
+    { "id": "savane_pay", "name": "Savane Pay" },
+    { "id": "teranga_mobile", "name": "Teranga Mobile" },
+    { "id": "lagune_cash", "name": "Lagune Cash" },
+    { "id": "sanaga_pay", "name": "Sanaga Pay" },
+    { "id": "ogooue_money", "name": "Ogooué Money" }
+  ],
+  "operatorsByProfile": {
+    "SN": ["teranga_mobile", "kola_money", "savane_pay"],
+    "CI": ["lagune_cash", "kola_money", "savane_pay"],
+    "CM": ["sanaga_pay", "kola_money"],
+    "UEMOA": ["kola_money", "savane_pay"],
+    "CEMAC": ["sanaga_pay", "ogooue_money"],
+    "AFRICA": ["kola_money"],
+    "DIASPORA": []
+  },
+  "banks": [
+    { "id": "banque_baobab", "name": "Banque Baobab", "country": "SN" },
+    { "id": "banque_fleuve", "name": "Banque du Fleuve", "country": "SN" },
+    { "id": "banque_lagune", "name": "Banque Lagune", "country": "CI" },
+    { "id": "caisse_sahel", "name": "Caisse Sahel", "country": "ML" },
+    { "id": "caisse_horizon", "name": "Caisse Horizon", "country": "CM" },
+    { "id": "banque_equateur", "name": "Banque de l'Équateur", "country": "GA" }
+  ],
+  "demoBank": { "id": "bank_demo", "name": "Banque (démo)" }
+}

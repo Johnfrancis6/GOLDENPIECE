@@ -1071,3 +1071,57 @@ Supabase: B7.1-B7.5 are app-side; any RPC/migration they need waits for blocked 
 ### Next: B7.1 — Accounts (new branch `build/b7-accounts-spending-markets` from `build/b9-bank-dashboard`)
 
 Start: `cd app && npm ci`; read `design/screens/s5-spending.md`, `design/blocks/b21-institution-picker.md`, `b19-step-screen.md`, the S3 delegation note in `design/HANDOFF.md` (D10), and `docs/API.md` (accounts / transactions RPCs). B6's web-preview screenshot helper and gallery are in `app/src/app/gallery`.
+
+---
+
+## B7.1 — Accounts · 2026-11-30 · branch `build/b7-accounts-spending-markets`
+
+Started by B9.5's hand-over prompt. Supabase Management token still `401` (blocked item 1 of B9.5): no migration, no new RPC; the part uses the RPCs and Edge functions already on dev.
+
+### Done
+
+| Step | Where | State |
+|---|---|---|
+| 1. **Comptes tab (A1)**: header (titleScreen + eye + "+"), B1-structure hero without glow ("Total des comptes" + C14 "simulation" + "Démo", amountHero total, "4 comptes · Mis à jour il y a 4 min"), groups bank → momo → card → broker (heading 15/22 + group total when > 1 account), C7 list cards of C6 rows (C21 monogram, institution or kind subtitle, C5 balance, "≈ … F" line for a foreign-currency account), then "Toutes les opérations" + "Relier un compte"; C18 skeleton, C19 empty / failed, C8 banners, hidden amounts, pull-to-refresh → Edge `provider-sync` then refresh | `src/screens/accounts/AccountsScreen.tsx`, `src/app/(tabs)/accounts.tsx`, `src/lib/accounts.ts` | done |
+| 2. **Link flow**: O15a B21 picker (bundled fictitious lists per country, `src/data/institutions.json` = mirror of `ref.operators/banks`; search pill above 8; "Autre banque" → `bank_demo`; already linked → opens that account), O15b consent (B19 + B20-style key-value card: source + "Compte fictif (simulation)", what is shared, history), O15c linking (B19 loading button) → done (linked accounts card, "Voir mes comptes" → refresh + back to the tab) / failed (offline, too many, already answered, generic) with "Réessayer"; pure reducer `linkReducer` (offline after "Autoriser" → re-consent on the same link; refusal → new link). Home "Ajouter un compte", account cards and "Voir tout" now open these screens | `src/app/account/link.tsx`, `consent.tsx`, `src/screens/accounts/LinkPieces.tsx` | done; **live on dev** (below) |
+| 3. **Account detail (A2)**: summary (C21 56, institution · kind, "simulation", amountLarge balance), FlashList 2.3 (`@shopify/flash-list`, added with `expo install`) over the local SQLite cache, one C7 card per local day, **sticky day headers** ("Aujourd'hui" / "Hier" / "mar. 24 nov." + day in/out totals), B3 rows (category badge or payee monogram, "catégorie · HH:MM", C14 "En attente" (PDNG) / "Alerte" (alert) tags, signed amount), 50 rows per page, re-query at the same depth when a sync writes rows, C18 skeletons until the first sync. `/account/all` = every account | `src/screens/accounts/AccountDetail.tsx`, `TxRowView.tsx`, `src/app/account/[id].tsx`, `SyncEngine.queryTransactions` | done |
+| 4. **Search + filters (B17 composed)**: C2 search pill (accent-insensitive: SQL LIKE superset + JS fold check, 200 ms debounce), one scrolling row of C13 chips — Entrées / Sorties (toggles), Période (sheet: 7 j, 30 j, 3 mois, 12 mois, in local days of the user's zone), Catégorie (tall sheet, multi, parent matches children, "Non classé"), Montant (sheet, bands on the reference amount) — "Tout effacer"; no-match C19 | `src/screens/accounts/TxFilters.tsx`, `src/lib/txlist.ts`, `src/ui/Chips.tsx` (C13 `Chip`, C14 `Tag`) | done |
+| 5. **1,000-row fixture + perf entry**: seeded fixture (fictitious payees) in an in-memory SQLite through the real `SyncEngine` query, gallery `/gallery/accounts?v=…` for every state; `scripts/b7-screens.mjs` (screenshots + web scroll timing); DEVICE_TEST #6 (adb `gfxinfo` janky frames) and #7 (link timing, offline) | `src/dev/fixtures.ts`, `src/app/gallery/accounts.tsx`, `docs/DEVICE_TEST.md` | done; **phone run blocked (no phone in the chain)** |
+
+Checks: `npx jest` **98 passed** (+23: groups, institutions per country, search, link reducer, filters on node:sqlite, 1,000-row paging without loss, periods in two zones, day headers, day labels); `npx tsc --noEmit` clean; `npx expo lint` clean.
+Screenshots (360 × 800, scale 1, quantised, from `expo export -p web`): `docs/screens/b7/b7.1-*.png` — A1 dark / light / 200 % / hidden / loading / empty, O15a dark / light, O15b dark / light 200 %, O15c linking / done / failed, A2 detail dark / light / 200 %, all accounts, filtered, period sheet, no match.
+
+### Measured (2026-11-30)
+
+- **Live link on dev** (anonymous demo Awa, Edge functions with the user JWT): `provider-link-start` 1.0 s; `provider-link-complete` (Savane Pay, first full sync) **5.9 s, 447 operations**; answering the same link again → `409 link.not_pending` (app: "Ce compte est peut-être déjà relié" + "Voir mes comptes"); `get_home` then lists 4 accounts.
+- 1,000-row list, web production build in this container's Chromium (not the Tecno): 400 frames of programmatic scrolling to the end, **1.8 % frames > 25 ms**, 57 rows in the DOM (recycling). Phone: DEVICE_TEST #6.
+
+### Decisions [B7.1] (one line each, delegated D10 / B24)
+
+- A1 hero = sum of **account** balances (not net worth, which stays on Home's card); B1 structure without glow (B1 §6 "same structure without glow for P1 totals").
+- Groups ordered bank → mobile money → card → broker; inside a group the largest balance first; group total only when the group has ≥ 2 accounts.
+- Account rows have no chevron (C6 rule: chevrons only for settings rows; B21 rows have none either); the "Toutes les opérations" row keeps one (opens a list page).
+- Row subtitle: institution name when the account has its own name ("Compte courant · Banque Baobab"), else the kind.
+- "simulation" C14 neutral tag next to the hero label and in A2's summary (every account is simulated in the prototype), not on each row.
+- A country without its own fictitious institutions (diaspora, other African countries) sees every operator and bank in B21.
+- O15b composed as B19 (icon `link`) + a B20-style key-value card; the decline is a B19 text button "Refuser" (revokes the pending link, toast "Aucun compte relié").
+- B3 rows: fixed 64 dp up to 130 % font (FlashList recycling, B21 §8 rule); at 200 % names truncate to one line (amount always whole). The summary, headers and filters still scale to 200 %.
+- Day headers show totals without words ("+10 500 F  −23 150 F", gain colour for money in); words are in the TalkBack label.
+- Amount bands compare the reference-currency amount (F CFA): "< 10 000", "10 000-100 000", "> 100 000".
+- Screens pushed on the root stack read the tabs' data through `useSharedData()` (a store published by `DataProvider`), not a second provider.
+- Gallery and screenshots use `expo export` (production): the dev overlay shows a harmless FlashList-on-web warning (`collapsable` DOM attribute).
+
+### Blocked
+
+- `api.list_accounts` (masked numbers, `last_sync_at`, per-account sync error, > 8 accounts) and per-account "Synchronisation impossible" rows: need a migration → Supabase token (B9.5 blocked 1). A1 uses `get_home.accounts` (≤ 8, enough for the 8-link cap).
+- Phone measurements (DEVICE_TEST #6, #7): no phone in the chain.
+
+### Defects open
+
+- Supabase Management tokens expired (B9.5) — still `401` on 2026-11-30.
+- Transaction rows are not tappable yet (A3 detail = B7.2 step 1).
+- Web only: FlashList dev warning on `collapsable` (no effect on Android).
+
+### Next: B7.2 — Transaction detail + categories (same branch, plan above unchanged)
+
+Start: `cd app && npm ci`; read `design/blocks/b22-categories-rules.md`, `b15-why-sheet.md` (A3 "Pourquoi ?" link), the A3/A4 copy in `design/copy/fr-en.md`, and API.md §2.3 (`get_transaction`, `set_category`, `preview_rule` — not built server-side yet: if the Supabase token is still dead, build the app side against the documented contract + outbox, mark the RPCs blocked). Wire `TxRowView` `onPress` in `AccountDetail` and Home recent rows to the new A3 route. Gallery: `/gallery/accounts`; screenshots: `node scripts/b7-screens.mjs http://localhost:8090` against an `expo export -p web` build served with COOP/COEP headers.

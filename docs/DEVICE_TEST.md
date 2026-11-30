@@ -21,5 +21,7 @@ in `docs/CHAIN_LOG.md` (section "B6 device results") or tell any session.
 | 3 | Airplane mode on Home | With a demo open once online: airplane mode on → kill the app → open it. | Home shows cached data + offline banner, no error screen; airplane off → banner leaves within ~30 s |
 | 4 | Tour offline | Fresh install, airplane mode on → open → language → country → "Découvrir". | the 6 tour steps play with demo data |
 | 5 | Lock | Settings lock delay → leave the app longer than the delay → come back. | O18 asks fingerprint/PIN |
+| 6 | 1,000-operation scroll (B7 "Done") | Open the fixture list: with a USB cable, `adb shell am start -d "goldenpiece://gallery/accounts?v=perf"` (or type that link in a note and tap it). Then `adb shell dumpsys gfxinfo com.goldenpiece.app reset`, fling the list from top to bottom and back for 10 s, then `adb shell dumpsys gfxinfo com.goldenpiece.app \| grep -i janky`. Without a computer: Developer options → "Profile HWUI rendering" → "On screen as bars", fling, count bars above the green line. | Janky frames ≤ 5 % (web Chromium reference: 1.8 %) |
+| 7 | Link an account | Comptes → "+" → pick an operator → "Autoriser" → wait. Note the seconds from "Autoriser" to "Compte relié". Then airplane mode on → link another → "Autoriser". | linked in ≤ 15 s; the new account shows in Comptes with its operations; offline gives "La connexion a échoué" + "Réessayer", never a blank screen |
 
 Also note: Android version, RAM, processor, screen (SETUP §2).
