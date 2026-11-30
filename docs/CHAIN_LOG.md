@@ -1004,3 +1004,70 @@ Contrast (WCAG, translucent fills over surface1), light · dark: loss text on pa
 ### Next: B9.5 — Deploy + close (same branch, plan above unchanged)
 
 Start: `cd dashboard && npm ci && npm run dev-analyst`. Browser helper with login + TOTP: `scripts/b94-screens.mjs`. If cheap, fix the nightly batch defect above before the Pages deploy.
+
+---
+
+## B9.5 — Deploy + close · 2026-11-30 · branch `build/b9-bank-dashboard`
+
+### Done
+
+| Step | Where | State |
+|---|---|---|
+| 0. **Tecno Spark 50 specs** from Franco's screenshots (Paramètres → Mon téléphone): TECNO KN4, Android 16 (HiOS 16.3.0.160SP02), 4 GB RAM + 4 GB extended, 128 GB (≈ 52 GB free), Helio G81, 720 × 1576, 6700 mAh. Operator still unknown | `docs/SETUP.md` §2, ARCHITECTURE, TECH_ANALYSIS §6, HANDOFF | done |
+| 1a. Pages config: `public/_headers` — CSP (`default-src 'self'`, scripts self only, `connect-src` = the dev Supabase host https + wss, `img-src data:` for the TOTP QR, `frame-ancestors 'none'`, `object-src 'none'`), X-Frame-Options DENY, nosniff, Referrer-Policy no-referrer, Permissions-Policy, HSTS, COOP, noindex; `/assets/*` immutable, `index.html` no-cache. `public/_redirects` SPA fallback. Test: CSP host = `env.dev.json` | `dashboard/public`, `__tests__/pages-headers.test.ts` | done |
+| 1b. Cloudflare Pages project **`goldenpiece-dashboard`** created by API (production branch `main` kept for demo/B10). Workflow `dashboard-pages` (push on `build/**`/`main` touching `dashboard/**`): vitest → build → `wrangler pages deploy --branch dev` → e2e on https://dev.goldenpiece-dashboard.pages.dev | `.github/workflows/dashboard-pages.yml` | **deploy blocked: secret `CLOUDFLARE_API_TOKEN` missing** (run 46479000641 green, deploy skipped with a notice) |
+| 1c. Bundle (B9.2-B9.4 defect): Réglages / Ops / legal are lazy routes; vendors split (react 81 KB gz, supabase 56 KB gz, icons 5 KB gz, app 48 KB gz). No chunk > 500 KB any more (was 620 KB / 187 KB gz in one file) | `src/App.tsx`, `vite.config.ts` | done |
+| 2. Playwright e2e `e2e/dashboard.e2e.mjs`: part A anonymous (headers, SPA fallback, `/legal` from Supabase under the CSP, guard → `/login` on 3 routes, no CSP violation, no console error); part B with analyst credentials (login + TOTP → queue → Réglages → Ops → queue → decide one alert under review "Légitime" → row in "Décidées aujourd'hui"). `vite preview` now serves the `_headers` of Pages so local = deployed | `dashboard/e2e`, `vite.config.ts` | **A passed** locally against dev (10 checks); **B blocked** (no analyst credentials, below) |
+| 3. Nightly batch defect (B9.4): `load_users` queries in chunks of 100 user ids; `corporate_actions` with `user_id is null` fetched once. Test with 250 users (3 chunks, merge) | `batch/goldenpiece/analytics/pipeline.py`, `batch/tests/test_pipeline.py` | done (pytest 331 passed); live run blocked (Supabase token, below) |
+
+Checks: `vitest` **90 passed** (+3 Pages config); `tsc -b`, `eslint`, `vite build` clean; CI `ci` green on `91405c1`.
+
+### Measured (2026-11-30)
+
+- `vite build`: largest chunk 256 KB (81 KB gz); first load of the queue = index + react + supabase + icons ≈ 191 KB gz (was 187 KB gz in one file + the other tabs); Réglages 3.3 KB gz, Ops 3.6 KB gz, legal 1.1 KB gz on demand.
+- e2e part A (vite preview with the Pages headers → dev through the proxy): `/legal` texts visible 2.5 s after navigation (cold, includes the Supabase anon RPC).
+
+### Blocked (need Franco) — asked in French once
+
+1. **Supabase access tokens expired on 2026-11-30** (between 02:00 and 17:57 UTC): the session proxy's token and the GitHub secret `SUPABASE_ACCESS_TOKEN` both answer `401 Invalid access token`. The nightly batch of 2026-11-30 02:00 still succeeded; the push run of this branch (46479000394) failed at its first SQL. Without it: no migrations, no `npm run dev-analyst`, no live e2e part B, and **tonight's nightly batch will fail**. Fix: two new tokens (supabase.com → Account → Access Tokens), one in the GitHub secret `SUPABASE_ACCESS_TOKEN`, one in the cloud environment's network secret for `api.supabase.com`; choose a long expiry.
+2. **`CLOUDFLARE_API_TOKEN`** GitHub secret: the session's Cloudflare credential can create projects but not upload files (Pages direct upload uses a short JWT that the session proxy overwrites with its own token → `8000013 Authorization failed`). Fix: Cloudflare → My Profile → API Tokens → Create Token → template "Edit Cloudflare Workers" or custom "Account · Cloudflare Pages · Edit" → GitHub secret `CLOUDFLARE_API_TOKEN`. Then re-run workflow `dashboard-pages` (Actions → dashboard-pages → Run workflow, branch `build/b9-bank-dashboard`).
+3. Optional, for the logged-in e2e in CI: GitHub secrets `ANALYST_EMAIL` / `ANALYST_PASSWORD` / `ANALYST_TOTP_SECRET` (a session writes them to `.env.analyst.local` with `npm run dev-analyst` once the Supabase token works; Franco copies them — they never go in the repo or the chat).
+
+### Decisions [B9.5] (one line each)
+
+- Pages branch `dev` for goldenpiece-dev (ARCHITECTURE environments: dev = preview branch, demo = production); production stays empty until B10 builds with the demo project's URL and key.
+- CSP keeps `style-src 'unsafe-inline'` (React inline style attributes; no inline script allowed). Supabase host is hard-coded in `_headers` and tied to `env.dev.json` by a test; B10 needs a second `_headers` (or a build step) for demo.
+- Source maps stay in the deploy (public repo, no secret in the bundle).
+- e2e in CI decides nothing (`E2E_DECIDE=0`) so a deploy never changes dev data; locally it decides "Légitime" only if an alert is already under review.
+
+### BUILD_PLAN B9 "Done"
+
+| Criterion | State |
+|---|---|
+| decision reaches the app (Realtime) and logs param changes | **passed** in B9.3 (1.34 s RPC → app Realtime event; `ops.param_changes` row) |
+| Scope: SPA, login + TOTP, queue (Realtime), detail, decision, params panel, Ops, `/legal` | built B9.1-B9.4; deploy config + e2e B9.5; **public URL waits for `CLOUDFLARE_API_TOKEN`** |
+
+### Defects open
+
+- Supabase tokens expired (blocked 1) — every session that needs SQL is stopped until Franco renews them; B7 is app-side and can mostly run without (it says so in its plan).
+- Pages deploy (blocked 2); e2e part B never run in CI (blocked 3).
+- Queue filtering client-side (B9.2) — server filters if > 50 alerts become common.
+- Test data on dev from B9.3 (anonymous Dakar demo users).
+
+### Plan by block and step — B7 Accounts, spending, markets (branch `build/b7-accounts-spending-markets`, one draft PR)
+
+Reference phone now known (SETUP §2): 720 × 1576 → 360 dp design width; 4 GB RAM; Helio G81 (Mali-G52) — the FlashList / Sankey frame budgets are measured on it with DEVICE_TEST when Franco runs it.
+
+| Part | Steps (each with a Jest test or a 360 × 800 web-preview screenshot, light + dark) |
+|---|---|
+| **B7.1 Accounts (S3, delegated D10)** | 1. Comptes tab screen from validated pieces: B1-style hero total, accounts grouped by kind (C6 rows, C7 cards, balances C5), freshness line; report each composition choice in one line. 2. Link account flow: B21 institution picker → B19 steps → consent → sync start (dev provider), states (pending, failed, re-consent). 3. Account detail: header + transactions list (FlashList, sticky day headers, C18 skeletons). 4. Transactions search + filters (C13 chips: category, amount, direction, period) on the local cache. 5. 1,000-transaction scroll fixture + perf script entry in DEVICE_TEST (phone run blocked until Franco). |
+| **B7.2 Transaction detail + categories** | 1. Transaction detail (amount hero, payee, category row, account, date, notes; Why-sheet link when scored). 2. Category change sheet → outbox mutation → "apply to similar" → rule creation. 3. B22 Catégories et règles (D4): list, rename, colour/icon, rules list with edit/delete. 4. Jest: outbox + rule matching on fixtures. |
+| **B7.3 Spending S5 — Aperçu + Flux** | 1. S5 frame (header, section pills Aperçu · Flux · Budgets, shared month pill → C9). 2. Aperçu: C8 "à classer" banner, hero ↔ G3 scrub, B7 "Ce mois en chiffres", "Catégories et règles" row. 3. Flux: G5 Sankey frame (labels ≤ 16 chars, 200 % fallback to lists), "Voir en tableau". 4. States (first load, empty month, offline) + 200 % screenshots. |
+| **B7.4 Budgets** | 1. Budgets section: hero "Reste sur vos budgets", B6 D3 rows (highest % first). 2. B18 budget form (create / edit / delete) → outbox. 3. 80 / 100 % alert wiring (backend alert kinds from B5; check payload + in-app card B4). 4. Tests. |
+| **B7.5 Markets watchlist + close** | 1. Watchlist (B9 quote rows with G2 sparklines + light area, freshness line), add / remove / reorder, search instruments. 2. Data budget: 2-day test script (≤ 1 MB/day) in DEVICE_TEST + web measurement of the sync payloads. 3. CHAIN_LOG B7 summary, PR ready, create **B8.1** (new branch `build/b8-…` from this one, plan B8 by block and step first). |
+
+Supabase: B7.1-B7.5 are app-side; any RPC/migration they need waits for blocked item 1 (mark the step blocked, continue).
+
+### Next: B7.1 — Accounts (new branch `build/b7-accounts-spending-markets` from `build/b9-bank-dashboard`)
+
+Start: `cd app && npm ci`; read `design/screens/s5-spending.md`, `design/blocks/b21-institution-picker.md`, `b19-step-screen.md`, the S3 delegation note in `design/HANDOFF.md` (D10), and `docs/API.md` (accounts / transactions RPCs). B6's web-preview screenshot helper and gallery are in `app/src/app/gallery`.
