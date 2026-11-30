@@ -1244,3 +1244,49 @@ Screenshots (360 × 800, scale 1, quantised 128 colours, `expo export -p web`): 
 ### Next: B7.4 — Server side of B7.2 + B7.3 (same branch)
 
 Start: check `curl https://api.supabase.com/v1/projects/ynabfjwcdmaxfnppjtla` answers 200 (if 401: mark blocked, do B7.5 Budgets app-side instead and tell Franco once). Read DATA_MODEL §2.4, API.md §2.3 / §2.6 / §2.11, the existing `apply_mutations` migration under `supabase/migrations/`, `app/src/lib/catstore.ts` (outbox args) and `app/src/lib/spending.ts` (definitions). Apply migrations to `goldenpiece-dev` only (ref `ynabfjwcdmaxfnppjtla`). Then B7.5 Budgets: read `design/blocks/b6-budget-ring.md`, `b18-form.md`, S5 §2 Budgets; replace `BudgetsPlaceholder` in `src/screens/spending/SpendingScreen.tsx`.
+
+---
+
+## B7.4 — Server side of B7.2 + B7.3 · 2026-11-30 · branch `build/b7-accounts-spending-markets`
+
+Started by B7.3's hand-over prompt. Supabase Management API answers **200** (blocked item 1 of B9.5 lifted): migration applied to `goldenpiece-dev` only.
+
+### Done
+
+| Step | Where | State |
+|---|---|---|
+| 1. **Migration** `20261202000100_categories_spending`: `core.user_categories.parent_id` nullable, FK dropped, trigger `core.check_parent_category` (null / ref id / top-level user category of the same user — two levels); helpers `core.cat_id` (bare uuid → `u:<uuid>`), `core.cat_root`, `core.cat_ok`, `core.similar_key` (= app `similarKey`); `core.rule_matches` folds the pattern (`norm_text`) so capitals typed by the app match; `core.match_categories` orders user rules longest pattern first (= app `pickRule`); `api.get_transaction`, `api.get_categories` | `supabase/migrations/` | done, **applied to dev** (registered in `schema_migrations`) |
+| 2. **Mutations**: `api.set_category` (base_version conflict, similar ids re-checked server-side, optional rule), `api.upsert_rule`, `api.delete_rule`, `api.upsert_category` (hide → sub-categories hidden, operations + rules moved to `move_to`, budgets deleted), all idempotent by client id and routed by `api.apply_mutations` → the app's parked outbox items now apply at the next app open | same migration | done |
+| 3. **`api.get_spending` / `api.get_flows`** in SQL with the API.md §2.6 definitions (`core.spending_data`: one scan of two local months in the profile zone, filtered aggregates for month / previous month / previous month to date) | same migration | done |
+| 4. **App**: user category ids are now `u:<uuid>` (same as server rows); `CategoryStore.syncServer()` fetches `get_categories` (etag cache) after each transaction sync (`DataProvider.doRefresh`); `applyServer` settles `pending` rows once no category mutation is queued; S5 keeps the offline computation | `app/src/lib/catstore.ts`, `app/src/state/data.tsx` | done |
+
+Checks: pgTAP `supabase/tests/categories_spending.test.sql` **39/39 on dev** (rolled back): spending totals, exclusions, zone month edges, RJCT ignored, change %, indicators, etag, bad month, flows links, categories 2 levels max, similar count, set_category with similar + rule, rule in capitals matching, duplicate replay, conflict, rule edit/delete, hide + move, other user refused. Re-run on dev after the migration: app_sync 30/30, provider_sim 41/41, rls_core 75/75, schema_guard 11/11, llm_backlog 4/4, scoring 53/53, api_skeleton 22/22. App: `npx jest` **136 passed + 1 live test skipped by default** (+1: pending rows settled, `u:` id), `tsc`, `expo lint` clean.
+
+### Measured (2026-11-30, from this container through the session proxy → dev)
+
+- **Parity local vs server, live**: new anonymous demo (dakar_salaried, 991 operations), months 2026-09 / 10 / 11 (76-94 operations each, all three overspent): `__tests__/spendingLive.test.ts` (`LIVE_SPENDING_JSON=<capture>`) — totals, ops, uncategorised, previous month, every `by_category` row and change %, the 4 indicators (to 0.01) and every G5 link **identical**.
+- Round trips (container → eu-west-1, network included): `get_spending` ≈ 480-500 ms, `get_flows` ≈ 470-485 ms, `get_transaction` 558 ms, `get_categories` 321 ms. Sizes (JSON, not gzipped): `get_spending` 1.1 KB, `get_flows` 1.2 KB, `get_categories` 6.7 KB (contract said 3 KB: the full FR default tree is sent; gzip brings it near 1.5 KB).
+
+### Decisions [B7.4] (one line each)
+
+- One id namespace: `u:<uuid>` for user categories in the app too (they were bare uuids in B7.2; nothing had reached the server yet).
+- `get_categories.rules` = the user's own rules (`user`, `ai`); global keyword rules stay server-side (the app ignores them anyway).
+- `set_category` with a bad rule rejects the whole item (the row keeps its old category locally, as for any rejection) rather than applying half.
+- Editing an `ai` rule turns it into a `user` rule.
+- Hiding a user category deletes its budgets (a budget on a hidden category cannot be shown or edited).
+- Percents in `get_spending` are ×100 with 4 decimals (the app's floats round to the same value at 0.01).
+- `get_flows` returns the contract's nodes/links plus `income, spent, overspend`; node ids are the app's `buildFlows` ids so either side can draw it.
+
+### Blocked
+
+- Phone measurements (DEVICE_TEST #6, #7): no phone in the chain.
+
+### Defects open
+
+- `get_categories` is 6.7 KB raw (contract 3 KB): acceptable with gzip; could drop default rows the app bundles (`src/data/categories.json`) if the data budget (B7.6) needs it.
+- `core.pick_category` (B2, per-row) is unused since B2's set-based `match_categories` and does not have the new user-rule order; left as is.
+- Web only: FlashList dev warning on `collapsable` (unchanged).
+
+### Next: B7.5 — Budgets (same branch, plan unchanged)
+
+Start: `cd app && npm ci`; read `design/blocks/b6-budget-ring.md`, `b18-form.md`, S5 §2 Budgets in `design/screens/s5-spending.md`, API.md §2.6 (`get_budgets`, `upsert_budget`), DATA_MODEL §2.4 `core.budgets`, the budget alert path of B5 (`ops.push_log` types `budget80` / `budget100`, `get_home.budget`). Build `get_budgets` / `upsert_budget` (+ `apply_mutations` route, budgets use `u:<uuid>` ids too) as a migration applied with `python3 scripts/sb_api.py migrate`, pgTAP like `supabase/tests/categories_spending.test.sql`; replace `BudgetsPlaceholder` in `app/src/screens/spending/SpendingScreen.tsx`.

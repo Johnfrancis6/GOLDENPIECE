@@ -237,4 +237,16 @@ describe('rules and categories editor (B22)', () => {
     expect((await store.rules()).map((r) => r.id).sort()).toEqual(['r1', mine].sort());
     expect((await store.users()).map((u) => u.name)).toEqual(['Gbaka']);
   });
+  it('once the outbox is empty, the server copy settles pending rows (B7.4)', async () => {
+    const { store, eng } = await setup([], (c) => (c.name === 'apply_mutations'
+      ? { results: (c.args.p_items as { client_id: string }[]).map((x) => ({ client_id: x.client_id, status: 'applied', result: {} })) }
+      : { etag: 'e1', not_modified: false, data: { tree: [], rules: [{ id: 'r9', field: 'remittance', type: 'contains', pattern: 'SRV', category_id: 'transport', source: 'user' }] } }));
+    const cat = await store.upsertCategory({ parent_id: null, name: 'Tontine' });
+    expect(cat).toMatch(/^u:[0-9a-f-]{36}$/);
+    await store.upsertRule({ pattern: 'gone', category_id: 'groceries' });
+    await eng.replay();
+    await store.syncServer();
+    expect((await store.rules()).map((r) => r.id)).toEqual(['r9']);
+    expect(await store.users()).toEqual([]);
+  });
 });

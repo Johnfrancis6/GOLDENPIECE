@@ -105,7 +105,8 @@ export class CategoryStore {
   }
 
   async upsertCategory(c: { id?: string; parent_id: string | null; name: string; badge?: string | null }): Promise<string> {
-    const id = c.id ?? uuidv7(this.now());
+    // user category ids are 'u:<uuid>' as on the server (core.transactions.category_id)
+    const id = c.id ?? `u:${uuidv7(this.now())}`;
     const name = c.name.replace(/\s+/g, ' ').trim();
     await this.engine.enqueue('upsert_category', { id, parent_id: c.parent_id, name, badge: c.badge ?? null, hidden: false });
     await this.db.runAsync(
@@ -153,10 +154,31 @@ export class CategoryStore {
     return new Map(rows.map((r) => [r.category_id ?? '', { ops: Number(r.n), spentMinor: Number(r.out) }]));
   }
 
-  /** Server copy (`get_categories`) replaces local rows that are not waiting in the outbox. */
+  /** Category mutations still waiting in the outbox (their local rows stay marked pending). */
+  private async queuedCatMutations(): Promise<number> {
+    const r = await this.db.getFirstAsync<{ n: number }>(
+      `select count(*) as n from outbox where state = 'queued' and rpc in ('set_category', 'upsert_rule', 'delete_rule', 'upsert_category')`);
+    return Number(r?.n ?? 0);
+  }
+
+  /** `get_categories` (etag-cached) → local copy. Errors are left to the caller. */
+  async syncServer(): Promise<void> {
+    const r = await this.engine.refresh<Parameters<CategoryStore['applyServer']>[0]>('get_categories');
+    if (r.data) await this.applyServer(r.data);
+  }
+
+  /**
+   * Server copy (`get_categories`) replaces local rows that are not waiting in the outbox.
+   * When no category mutation is queued any more, every local row is settled and the server copy wins.
+   */
   async applyServer(p: { tree?: { id: string; parent_id: string | null; name: string; icon?: string | null; is_user: boolean; hidden?: boolean }[];
     rules?: { id: string; field: Rule['field']; type: Rule['type']; pattern: string; category_id: string; source: Rule['source'] }[] }): Promise<void> {
+    const settled = (await this.queuedCatMutations()) === 0;
     await this.db.withTransactionAsync(async () => {
+      if (settled) {
+        await this.db.runAsync('update user_categories set pending = 0 where pending <> 0');
+        await this.db.runAsync('update rules set pending = 0 where pending <> 0');
+      }
       if (p.tree) {
         await this.db.runAsync('delete from user_categories where pending = 0');
         for (const c of p.tree.filter((x) => x.is_user)) {

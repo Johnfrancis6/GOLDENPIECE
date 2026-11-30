@@ -118,6 +118,7 @@ export function DataProvider({ children }: { children: ReactNode }) {
         setTxSynced(true);
         if (n > 0) setTxVersion((v) => v + 1);
       } catch { /* next refresh */ }
+      await e.categories.syncServer().catch(() => { /* next refresh */ });
       await readRecent();
     }
   }, [api, readRecent]);
