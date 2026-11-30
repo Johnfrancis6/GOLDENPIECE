@@ -610,23 +610,29 @@ def load_users(db, today: dt.date, user_ids: list[str] | None) -> list[UserData]
                     "or exists (select 1 from core.real_estate r where r.user_id = p.user_id))" + flt)
     if not profs:
         return []
-    ids = lit("{" + ",".join(p["user_id"] for p in profs) + "}") + "::uuid[]"
     since = today - dt.timedelta(days=SERIES_DAYS + 5)
-    acc = db.rows(f"select id, user_id, kind, currency, balance_minor from core.accounts where user_id = any({ids})")
-    txd = db.rows(
-        "select t.user_id, t.account_id, (t.booking_ts at time zone p.timezone)::date as d, "
-        "sum(case when t.cdt_dbt_ind = 'CRDT' then t.amount_minor else -t.amount_minor end) as net_minor "
-        "from core.transactions t join core.profiles p on p.user_id = t.user_id "
-        f"where t.user_id = any({ids}) and t.status = 'BOOK' and t.booking_ts >= {lit(since)} group by 1, 2, 3")
-    trades = db.rows("select user_id, instrument_id, side, trade_date, quantity, price_minor, currency, fees_minor "
-                     f"from core.trades where user_id = any({ids}) order by trade_date, created_at")
+    # B9.5: the id list goes in chunks — one literal with every user (many anonymous demo users)
+    # made the Management API answer HTTP 500 on 2026-11-24.
+    acc, txd, trades, re_, debts = [], [], [], [], []
     corp = db.rows("select user_id, instrument_id, kind, ex_date, ratio, amount_minor, currency "
-                   f"from core.corporate_actions where user_id is null or user_id = any({ids})")
-    re_ = db.rows("select r.id, r.user_id, r.name, r.country, r.currency, "
-                  "coalesce((select json_agg(json_build_array(v.valued_on, v.value_minor) order by v.valued_on) "
-                  "from core.real_estate_valuations v where v.real_estate_id = r.id), '[]') as valuations "
-                  f"from core.real_estate r where r.user_id = any({ids})")
-    debts = db.rows(f"select id, user_id, currency, balance_minor, start_date from core.debts where user_id = any({ids})")
+                   "from core.corporate_actions where user_id is null")
+    for chunk in _chunks([p["user_id"] for p in profs], USER_CHUNK):
+        ids = lit("{" + ",".join(chunk) + "}") + "::uuid[]"
+        acc += db.rows(f"select id, user_id, kind, currency, balance_minor from core.accounts where user_id = any({ids})")
+        txd += db.rows(
+            "select t.user_id, t.account_id, (t.booking_ts at time zone p.timezone)::date as d, "
+            "sum(case when t.cdt_dbt_ind = 'CRDT' then t.amount_minor else -t.amount_minor end) as net_minor "
+            "from core.transactions t join core.profiles p on p.user_id = t.user_id "
+            f"where t.user_id = any({ids}) and t.status = 'BOOK' and t.booking_ts >= {lit(since)} group by 1, 2, 3")
+        trades += db.rows("select user_id, instrument_id, side, trade_date, quantity, price_minor, currency, fees_minor "
+                          f"from core.trades where user_id = any({ids}) order by trade_date, created_at")
+        corp += db.rows("select user_id, instrument_id, kind, ex_date, ratio, amount_minor, currency "
+                        f"from core.corporate_actions where user_id = any({ids})")
+        re_ += db.rows("select r.id, r.user_id, r.name, r.country, r.currency, "
+                       "coalesce((select json_agg(json_build_array(v.valued_on, v.value_minor) order by v.valued_on) "
+                       "from core.real_estate_valuations v where v.real_estate_id = r.id), '[]') as valuations "
+                       f"from core.real_estate r where r.user_id = any({ids})")
+        debts += db.rows(f"select id, user_id, currency, balance_minor, start_date from core.debts where user_id = any({ids})")
     by = lambda rows: _by_user(rows)  # noqa: E731
     A, T, TR, RE, DB = by(acc), by(txd), by(trades), by(re_), by(debts)
     out = []
@@ -639,6 +645,14 @@ def load_users(db, today: dt.date, user_ids: list[str] | None) -> list[UserData]
             corp=[c for c in corp if c["user_id"] in (None, uid)], real_estate=RE.get(uid, []),
             debts=DB.get(uid, []), lang=p.get("language") or "fr"))
     return out
+
+
+USER_CHUNK = 100
+
+
+def _chunks(xs: list, n: int):
+    for i in range(0, len(xs), n):
+        yield xs[i:i + n]
 
 
 def _by_user(rows):

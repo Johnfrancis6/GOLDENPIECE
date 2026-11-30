@@ -21,8 +21,9 @@ check in the build session named; **[decision]** = validated by Franco;
 London 131 ms, Paris 137 ms, Ireland 142 ms, Frankfurt 143 ms. London
 and Paris are within 10 ms → Paris by the SETUP §1 tie-break. Two more
 runs (other hours) can still change it only if London leads by > 10 ms
-on the median. **Not yet known:** the Tecno Spark 50 specs (SETUP §2);
-the budgets of TECH_ANALYSIS §6 stay provisional targets until B6.
+on the median. Tecno Spark 50 specs read 2026-11-30 (SETUP §2:
+Android 16, 4 GB RAM + 4 GB extended, Helio G81, 720 × 1576); the
+budgets of TECH_ANALYSIS §6 stay targets until measured on it.
 
 ---
 

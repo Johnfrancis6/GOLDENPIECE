@@ -345,9 +345,9 @@ session).
 ## 6. Performance on real devices
 
 Reference device for all budgets: **Tecno Spark 50** (Franco's phone,
-2026-11-22) on 3G/4G mobile data. Its exact RAM/CPU/Android version are
-to be read on the phone (Settings → About) and written in SETUP.md;
-nothing here is measured yet. Each budget comes with its measurement
+2026-11-22) on 3G/4G mobile data: Android 16, 4 GB RAM (+ 4 GB
+extended), MediaTek Helio G81, 720 × 1576 screen (read 2026-11-30,
+SETUP.md §2); nothing here is measured yet. Each budget comes with its measurement
 method; the first dev build must be measured on this phone.
 
 | Budget | Target | How to measure |
