@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { Suspense, lazy, useEffect, useMemo, useState } from 'react';
 import { BrowserRouter, Route, Routes } from 'react-router';
 import type { Client as SupabaseClient } from './lib/supabase';
 import { AuthProvider } from './auth/AuthProvider';
@@ -6,12 +6,14 @@ import { Guard } from './auth/Guard';
 import { LangContext, initialLang, type Lang } from './i18n';
 import { Layout } from './shell/Layout';
 import { Login } from './screens/Login';
-import { Legal } from './screens/Legal';
 import { QueuePage } from './queue/QueuePage';
-import { OpsPage } from './ops/OpsPage';
-import { SettingsPage } from './settings/SettingsPage';
 import { applyTheme, type Scheme } from './theme';
 import { ThemeContext, initialScheme } from './theme/ThemeContext';
+
+// Tabs other than the queue load on demand (B9.5: keeps the first load small).
+const OpsPage = lazy(() => import('./ops/OpsPage').then((m) => ({ default: m.OpsPage })));
+const SettingsPage = lazy(() => import('./settings/SettingsPage').then((m) => ({ default: m.SettingsPage })));
+const Legal = lazy(() => import('./screens/Legal').then((m) => ({ default: m.Legal })));
 
 export function App({ client }: { client: SupabaseClient }) {
   const [lang, setLangState] = useState<Lang>(initialLang);
@@ -44,6 +46,7 @@ export function App({ client }: { client: SupabaseClient }) {
       <ThemeContext.Provider value={themeCtx}>
         <AuthProvider client={client}>
           <BrowserRouter>
+            <Suspense fallback={null}>
             <Routes>
               <Route path="/login" element={<Login />} />
               <Route path="/legal" element={<Legal />} />
@@ -54,6 +57,7 @@ export function App({ client }: { client: SupabaseClient }) {
                 <Route path="ops" element={<OpsPage />} />
               </Route>
             </Routes>
+            </Suspense>
           </BrowserRouter>
         </AuthProvider>
       </ThemeContext.Provider>

@@ -125,3 +125,38 @@ def test_sell_flows_and_pnl():
     # P/L = proceeds − cost, in USD cents
     assert itd["pnl_ref_minor"] == pytest.approx(round(2 * round(ps * 100)) - round(2 * round(pb * 100)), abs=2)
     assert itd["twr"] == pytest.approx((round(ps * 100) / round(pb * 100)) - 1, abs=1e-9)
+
+
+def test_load_users_chunks_the_id_list():
+    """B9.5: nightly batch 2026-11-24 failed (HTTP 500) on one huge `any({ids})` literal."""
+    import datetime as dt
+    import re
+
+    from goldenpiece.analytics import pipeline as pl
+
+    uids = [f"00000000-0000-0000-0000-{i:012d}" for i in range(250)]
+
+    class FakeDb:
+        def __init__(self):
+            self.queries = []
+
+        def rows(self, q):
+            self.queries.append(q)
+            if q.startswith("select p.user_id"):
+                return [{"user_id": u, "ref_currency": "XOF", "country": "SN", "timezone": "Africa/Dakar",
+                         "concentration_threshold_pct": 25, "language": "fr"} for u in uids]
+            m = re.search(r"any\('\{([^}]*)\}'::uuid\[\]\)", q)
+            if q.startswith("select id, user_id, kind") and m:
+                return [{"id": "a-" + u, "user_id": u, "kind": "momo", "currency": "XOF", "balance_minor": 1}
+                        for u in m.group(1).split(",")]
+            return []
+
+    db = FakeDb()
+    users = pl.load_users(db, dt.date(2026, 11, 30), None)
+    assert len(users) == 250
+    assert all(len(u.accounts) == 1 and u.accounts[0]["user_id"] == u.user_id for u in users)
+    for q in db.queries:
+        m = re.search(r"any\('\{([^}]*)\}'::uuid\[\]\)", q)
+        if m:
+            assert len(m.group(1).split(",")) <= pl.USER_CHUNK
+    assert sum("from core.accounts where user_id = any" in q for q in db.queries) == 3
