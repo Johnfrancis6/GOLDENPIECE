@@ -1524,3 +1524,5 @@ Checks: `npx jest` **175 passed + 1 live skipped** (+11 `asset.test.ts`: candles
 ### Next: B8.3 — Real estate + debts (same branch, plan unchanged)
 
 Start: `cd app && npm ci`; read `design/blocks/b18-form.md` (P4 / P5 fields), S4 §3 P4 / P5, B10 §4 rows, API.md §2.4 (`upsert_debt` exists; build `upsert_real_estate`, `add_valuation` + `apply_mutations` routes in a migration via `python3 scripts/sb_api.py migrate`, pgTAP like `supabase/tests/add_trade.test.sql`). Reuse `PickField` / `DecimalField` / `DateSheet` patterns of `app/src/screens/placements/TradeForm.tsx` (export them if shared), the outbox flow of `app/src/app/trade/new.tsx`. P1 rows call `onRealEstate` / `onDebt` (now `/soon`) and the S4 `+` sheet calls `add('realEstate' | 'debt')` in `app/src/app/(tabs)/placements.tsx`.
+
+**Chain depth limit reached** (B8.2): `create_session` refused ("lineage depth 8"). Franco starts **B8.3** by hand (new session on this repository, branch `build/b8-wealth-alerts-push`, prompt: "Read docs/AUTORUN_BACKEND.md on branch build/b8-wealth-alerts-push and follow it exactly: you are session B8.3."); that resets the count.
