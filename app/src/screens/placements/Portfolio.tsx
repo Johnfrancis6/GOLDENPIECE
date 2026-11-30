@@ -9,7 +9,7 @@ import { Animated, Pressable, View, type GestureResponderEvent } from 'react-nat
 import Svg, { Circle, Path } from 'react-native-svg';
 import { T, useTheme } from '../../theme';
 import {
-  Button, Chip, EmptyState, FailedState, Icon, ListCard, ND, Sheet, SkeletonBar, Txt, useLargeFont, useReducedMotion, EASE, type IconName,
+  Banner, Button, Chip, EmptyState, Tag, FailedState, Icon, ListCard, ND, Sheet, SkeletonBar, Txt, useLargeFont, useReducedMotion, EASE, type IconName,
 } from '../../ui';
 import { useT, type StringKey } from '../../i18n';
 import { formatAmount, formatAmountShort, formatChangePct, formatDate, formatShare, formatTime, type Lang } from '../../lib/format';
@@ -38,6 +38,8 @@ export type PortfolioProps = {
   onPosition: (x: Position) => void;
   onRealEstate: (x: RealEstate) => void;
   onDebt: (x: Debt) => void;
+  pendingTrades?: Set<string>;
+  onRejectedTrade?: () => void;
 };
 
 export function PortfolioSection(p: PortfolioProps) {
@@ -50,6 +52,7 @@ export function PortfolioSection(p: PortfolioProps) {
   if (isEmpty(pf)) {
     return (
       <View>
+        {p.onRejectedTrade ? <View style={{ marginBottom: 16 }}><Banner kind="error" text={t('TR.rejected')} action={{ label: t('TR.rejectedOpen'), onPress: p.onRejectedTrade }} /></View> : null}
         <EmptyState title={t('P1.empty.title')} text={t('P1.empty.text')} action={{ label: t('P1.empty.trade'), icon: 'plus', onPress: p.onAddTrade }} />
         <Button variant="text" label={t('S4.add.realEstate')} onPress={p.onAddRealEstate} block={false} style={{ alignSelf: 'center', marginTop: 8 }} />
       </View>
@@ -58,6 +61,11 @@ export function PortfolioSection(p: PortfolioProps) {
   const hasAssets = pf.totals.investments_ref > 0;
   return (
     <View>
+      {p.onRejectedTrade ? (
+        <View style={{ marginBottom: 16 }}>
+          <Banner kind="error" text={t('TR.rejected')} action={{ label: t('TR.rejectedOpen'), onPress: p.onRejectedTrade }} />
+        </View>
+      ) : null}
       <Hero pf={pf} hidden={p.hidden} tz={p.tz} />
       {hasAssets ? <View style={{ marginTop: SC.blockGap }}><Allocation pf={pf} hidden={p.hidden} /></View> : null}
       <Groups {...p} pf={pf} />
@@ -321,7 +329,7 @@ function Groups(p: PortfolioProps & { pf: Portfolio }) {
     <View>
       {pos.length ? (
         <Group icon="chart-line" title={t('B10.investments')} subtotal={amt(pf.totals.positions_ref)}>
-          {pos.map((x) => <PositionRow key={x.instrument_id} x={x} cur={cur} hidden={p.hidden} now={p.now} tz={p.tz} onPress={() => p.onPosition(x)} />)}
+          {pos.map((x) => <PositionRow key={x.instrument_id} x={x} cur={cur} hidden={p.hidden} now={p.now} tz={p.tz} pending={!!p.pendingTrades?.has(x.instrument_id)} onPress={() => p.onPosition(x)} />)}
         </Group>
       ) : null}
       {re.length ? (
@@ -419,7 +427,7 @@ function WarningTag({ label }: { label: string }) {
   );
 }
 
-function PositionRow({ x, cur, hidden, now, tz, onPress }: { x: Position; cur: string; hidden: boolean; now: number; tz: string; onPress: () => void }) {
+function PositionRow({ x, cur, hidden, now, tz, pending, onPress }: { x: Position; cur: string; hidden: boolean; now: number; tz: string; pending?: boolean; onPress: () => void }) {
   const t = useT();
   const cls = t(`B10.class.${classKey(x.class)}` as StringKey);
   const sp = subPart(x, now, tz, t.lang);
@@ -428,8 +436,9 @@ function PositionRow({ x, cur, hidden, now, tz, onPress }: { x: Position; cur: s
   const value = formatAmount(x.value_ref, cur, t.lang, { row: true, hidden });
   const pct = x.unrealised_pct;
   const a11y = [x.name, sub.replace(/ · /g, ', '), hidden ? t('a11y.hidden') : value,
-    pct === null ? '' : t('B10.a11y.pct', { p: formatChangePct(pct, t.lang) })].filter(Boolean).join(', ');
-  return <HoldingRow title={x.name} sub={sub} value={value} under={pct === null ? null : <ChangeTag pct={pct} />} a11y={a11y} onPress={onPress} />;
+    pct === null ? '' : t('B10.a11y.pct', { p: formatChangePct(pct, t.lang) }), pending ? t('TR.pending') : ''].filter(Boolean).join(', ');
+  const under = pending ? <Tag label={t('TR.pending')} icon="clock" /> : pct === null ? null : <ChangeTag pct={pct} />;
+  return <HoldingRow title={x.name} sub={sub} value={value} under={under} a11y={a11y} onPress={onPress} />;
 }
 
 function RealEstateRow({ x, cur, hidden, now, tz, onPress }: { x: RealEstate; cur: string; hidden: boolean; now: number; tz: string; onPress: () => void }) {

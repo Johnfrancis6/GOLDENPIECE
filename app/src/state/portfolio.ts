@@ -55,5 +55,27 @@ export function usePortfolio(active: boolean) {
     return () => clearTimeout(id);
   }, [active, ready, load]);
 
-  return { data, fetchedAt, state, loading: !loaded && !data, reload: () => load(true) };
+  // P3 trades in the outbox (B8.2): queued → "En attente" on the row; refused → C8 banner; applied → reload
+  const [outbox, setOutbox] = useState<{ pending: Set<string>; rejected: string | null }>({ pending: new Set(), rejected: null });
+  const readOutbox = useCallback(async () => {
+    if (!engine) return;
+    const items = (await engine.pending().catch(() => [])).filter((x) => x.rpc === 'add_trade');
+    const pending = new Set(items.filter((x) => x.state === 'queued').map((x) => String((JSON.parse(x.args) as { instrument_id?: string }).instrument_id)));
+    setOutbox({ pending, rejected: items.find((x) => x.state === 'rejected')?.client_id ?? null });
+  }, [engine]);
+  useEffect(() => {
+    if (!engine || !active) return;
+    const first = setTimeout(() => { void readOutbox(); }, 0);
+    const off = engine.onReplay((e) => {
+      if (e.rpc !== 'add_trade') return;
+      void readOutbox();
+      if (e.kind === 'applied') void load(true);
+    });
+    return () => { clearTimeout(first); off(); };
+  }, [engine, active, readOutbox, load]);
+
+  return {
+    data, fetchedAt, state, loading: !loaded && !data, reload: () => { void readOutbox(); return load(true); },
+    pendingTrades: outbox.pending, rejectedTrade: outbox.rejected, readOutbox,
+  };
 }

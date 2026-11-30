@@ -1471,3 +1471,56 @@ Checks: `npx jest` **164 passed + 1 live skipped** (+8 `portfolio.test.ts`: net 
 ### Next: B8.2 — P6 asset detail + P3 add trade (same branch, plan unchanged)
 
 Start: `cd app && npm ci`; read `design/screens/s4-placements.md` §3 P6 / P3, `design/blocks/b8-chart-frame.md`, `b18-form.md`, `design/charts/g0-g1-g2.md`, `g6-candlestick.md`, API.md §2.4 (`get_asset`, `search_instruments`, `add_trade`). P1 rows call `onPosition` (now `/soon`) in `app/src/app/(tabs)/placements.tsx`; P7 rows call `onQuote`. `ChangeTag` is exported from `app/src/screens/placements/Portfolio.tsx`.
+
+---
+
+## B8.2 — P6 asset detail + P3 add trade · 2026-11-30 · branch `build/b8-wealth-alerts-push`
+
+Started by the chain prompt (session B8.2). Supabase Management API **200**: one migration applied to `goldenpiece-dev` only.
+
+### Done
+
+| Step | Where | State |
+|---|---|---|
+| 1. **Server**: migration `20261205000100_add_trade` — `api.add_trade` (idempotent on the outbox client_id; instrument active and not FX / peg; quantity > 0, price / fees ≥ 0 in minor units, date ≤ tomorrow; **one currency per position** → `trade.currency`; **sale > held** with splits after the trade date → `trade.sale_exceeds`; advisory lock per user + instrument) and the `apply_mutations` route; business refusals (`{status: rejected}`) now come back as `rejected` with their `reason_key` (they were reported `applied` before). pgTAP `add_trade` **16/16**; `app_sync` 30, `budgets` 36, `categories_spending` 39, `market` 40, `rls_core` 75, `schema_guard` 11 still green on dev | `supabase/migrations/`, `supabase/tests/add_trade.test.sql`, API.md §2.4 / §2.11 | done |
+| 2. **P6** `/asset/<id>` (`get_asset` through the etag payload cache per instrument + range, range remembered for the session): sub-page header; hero class · market caption, C14 proxy tag, price (instrument currency / unit), C5 day change "aujourd'hui", freshness (delayed / closing / monthly); B8 frame "Évolution du cours" + summary sentence, value / change lines driven by the scrub (date, and "O · H · B · C" for candles), C13 chips **3M · 1A · 5A** + **Courbe · Bougies** icon segments (hidden for monthly series), **G1** monotone line + 13-stop area, **G6** candles (body 60 % of slot, min 2 dp, doji 1 dp, wick 1 dp; 1A grouped **weekly** in the app, 5A monthly from the API), 3 value labels right, ≤ 4 time labels, previous / next, "Voir en tableau" (date / close, or 5-column OHLC), freshness; "Ma position" card (Valeur, Quantité with unit, Prix moyen d'achat, Plus-value latente + C5 tag, réalisée only when ≠ 0) + "Ajouter un achat ou une vente" / not held → "Ajouter un achat"; "Chiffres clés" B7 two tiles Volatilité / Bêta (+ B12 sheets, "Données insuffisantes" reasons); attribution sentences; loading / failed / offline / hidden / 200 % | `app/src/screens/placements/AssetDetail.tsx`, `app/src/lib/asset.ts`, `app/src/state/asset.ts`, `app/src/app/asset/[id].tsx` | done |
+| 3. P1 position rows and P7 quote rows open P6; S4 `+` → "Ajouter un achat ou une vente" opens P3 (real estate / debt stay `/soon` until B8.3) | `app/src/app/(tabs)/placements.tsx` | done |
+| 4. **P3** `/trade/new` (B18): `x` + C10 "Abandonner la saisie ?" when dirty; Achat · Vente chips; Placement search pill → tall sheet (`search_instruments`, 250 ms debounce, offline sentence); Date → C9 month-grid sheet (no future day); Quantité + Prix unitaire on one row at 100 % (one column at 200 %), "," or "." decimals; price currency suffix tappable (C9 list) unless the position fixes it; Frais; live total; pinned Enregistrer + offline caption. **Sale > held** → "Vous détenez 5 parts." on Quantité (local); first invalid field gets the error and focus | `app/src/screens/placements/TradeForm.tsx`, `app/src/lib/trade.ts`, `app/src/app/trade/new.tsx` | done |
+| 5. **Outbox `add_trade`**: online → spinner ≤ 1 s waiting for this item's replay answer → toast "Opération ajoutée" (or the server reason under its field, form stays); offline → "Enregistré · en attente de connexion"; queued trades → C14 "En attente" on the B10 row; a refused item → C8 error banner on P1 "Une opération n'a pas été acceptée" · Voir → form prefilled with the reason (saving replaces the refused item); an applied trade reloads `get_portfolio` | `app/src/state/portfolio.ts`, `Portfolio.tsx`, `PlacementsScreen.tsx` | done |
+| 6. Screenshots `docs/screens/b8/b8.2-*.png` (28, quantised): P6 dark / light / EN / 200 % (top + lower) / 3M candles + scrub light / 1A weekly candles / 5A candles / line scrub / monthly (cacao) / loading / failed / offline / table / lower (Ma position + Chiffres clés) / hidden / not held; P3 new / buy dark / buy light 200 % / EN / search / date / sale > held / rejected reason; P1 rejected banner, pending tags. `node app/scripts/b8-screens.mjs … b8.2` | `docs/screens/b8/` | done |
+
+Checks: `npx jest` **175 passed + 1 live skipped** (+11 `asset.test.ts`: candles per range and weekly grouping, monotone path, candle geometry, ticks / labels / scrub dates, range change, Ma position, decimal parsing, minor units / total / currency choice, validation incl. sale > held, outbox args), `tsc`, `expo lint` clean.
+
+### Measured (2026-11-30, dev)
+
+- `get_asset` SPY: 3M 63 daily candles ≈ 6.5 KB raw, 1Y 250 daily ≈ 23 KB, 5Y 60 monthly ≈ 6.3 KB (API.md says 6 KB: 1Y is ~4× that; candidates for B10: send weekly 1Y from the server, or trim to 4 significant digits).
+
+### Decisions [B8.2] (one line each, composed from validated pieces)
+
+- 1A candles are grouped weekly **in the app** (G6 §1, ≤ 60 candles); the line keeps the 250 daily closes. The server still sends daily 1Y (see Measured).
+- B8 value line = last close of the drawn series (yesterday's close for intraday instruments); the hero shows the latest delayed quote. The summary and change use the line series in both modes so Courbe / Bougies never disagree.
+- Summary sentence "Le cours a gagné / perdu {p} % sur 3 mois / 1 an / 5 ans." (B8 §7 pattern with "le cours" as object: a fixed article per instrument name is not reliable).
+- Courbe · Bougies drawn as two icon segments (G6 §3: five text chips do not fit one row at 360 dp); range default **1A**, remembered for the session.
+- Charts drawn with react-native-svg like G2 / G4 (no Skia in the app yet); draw-on / morph motion not built — cross-fade 320 ms on range / mode change (reduced motion: none). Recorded as a defect for B10 (G1 §4 motion).
+- Bêta for an instrument that is its own benchmark (SPY) shows "1,00 · C'est le marché de référence" instead of "Données insuffisantes".
+- "Ma position" quantity label "Quantité" with the B10 unit ("5 parts", "0,0125 BTC") instead of "Titres" (S4 says Titres; funds, crypto and metals are not "titres").
+- Market prices are not hidden by the eye (they are not the user's amounts); position amounts are.
+- P3 price currency: the position's currency when one exists (locked, caption says so), else the instrument currency when it is XOF / XAF / EUR / USD, else the user's reference; the server enforces one currency per position.
+- Date sheet = C9 sheet with a month grid (Monday first, future days disabled), the selected day in the chip "selected" fill.
+- Server refusals of `add_trade` are shown in the form (online, within 1 s) or later through the P1 banner; the refused outbox item is kept until the user saves the corrected form (then discarded).
+- Quantity accepts 8 decimals (crypto); price up to 6 decimals typed, stored rounded to the currency's minor unit.
+
+### Blocked
+
+- Phone checks (scrub feel, 3 dp candle bodies on the Tecno LCD — G6 §5, TalkBack order): no phone in the chain (DEVICE_TEST).
+
+### Defects open
+
+- G1 draw-on (1100 ms) and period morph (550 ms) not built (SVG, static path + cross-fade); B10 or a Skia pass.
+- 1Y `get_asset` payload ≈ 23 KB (4× API.md's 6 KB budget).
+- A trade queued offline for an instrument not yet held shows no row until the server applies it (the "En attente" tag only marks existing rows).
+- FlashList web `collapsable` dev warning; `core.pick_category` unused: unchanged.
+
+### Next: B8.3 — Real estate + debts (same branch, plan unchanged)
+
+Start: `cd app && npm ci`; read `design/blocks/b18-form.md` (P4 / P5 fields), S4 §3 P4 / P5, B10 §4 rows, API.md §2.4 (`upsert_debt` exists; build `upsert_real_estate`, `add_valuation` + `apply_mutations` routes in a migration via `python3 scripts/sb_api.py migrate`, pgTAP like `supabase/tests/add_trade.test.sql`). Reuse `PickField` / `DecimalField` / `DateSheet` patterns of `app/src/screens/placements/TradeForm.tsx` (export them if shared), the outbox flow of `app/src/app/trade/new.tsx`. P1 rows call `onRealEstate` / `onDebt` (now `/soon`) and the S4 `+` sheet calls `add('realEstate' | 'debt')` in `app/src/app/(tabs)/placements.tsx`.

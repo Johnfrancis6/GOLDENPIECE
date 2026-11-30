@@ -49,6 +49,9 @@ export type PlacementsScreenProps = {
   onPosition?: (x: Position) => void;
   onRealEstate?: (x: RealEstate) => void;
   onDebt?: (x: Debt) => void;
+  /** P3 trades waiting in the outbox (instrument ids) and a refused one (B18 §2). */
+  pendingTrades?: Set<string>;
+  onRejectedTrade?: () => void;
   /** Banner state of the frame (Home data + markets call). */
   state: Freshness;
   fetchedAt: number | null;
@@ -99,7 +102,8 @@ export function PlacementsScreen({ scrollRef, ...p }: PlacementsScreenProps) {
           : p.section === 'portfolio' ? (
             <PortfolioSection portfolio={p.portfolio ?? null} loading={!!p.portfolioLoading} hidden={p.hidden} tz={p.tz} now={p.now}
               onRetry={p.onRetry} onAddTrade={() => p.onAdd('trade')} onAddRealEstate={() => p.onAdd('realEstate')}
-              onPosition={p.onPosition ?? noop} onRealEstate={p.onRealEstate ?? noop} onDebt={p.onDebt ?? noop} />
+              onPosition={p.onPosition ?? noop} onRealEstate={p.onRealEstate ?? noop} onDebt={p.onDebt ?? noop}
+              pendingTrades={p.pendingTrades} onRejectedTrade={p.onRejectedTrade} />
           )
           : <EmptyState title={t('soon.title')} text={t('soon.text')} />}
       </Animated.View>

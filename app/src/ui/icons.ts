@@ -9,7 +9,10 @@ import Banknote from 'lucide-react-native/icons/banknote';
 import Bus from 'lucide-react-native/icons/bus';
 import Camera from 'lucide-react-native/icons/camera';
 import CalendarClock from 'lucide-react-native/icons/calendar-clock';
+import Calendar from 'lucide-react-native/icons/calendar';
+import ChartCandlestick from 'lucide-react-native/icons/chart-candlestick';
 import ChartLine from 'lucide-react-native/icons/chart-line';
+import ChartSpline from 'lucide-react-native/icons/chart-spline';
 import ChartPie from 'lucide-react-native/icons/chart-pie';
 import Check from 'lucide-react-native/icons/check';
 import ChevronDown from 'lucide-react-native/icons/chevron-down';
@@ -75,7 +78,10 @@ export const ICONS = {
   bus: Bus,
   camera: Camera,
   'calendar-clock': CalendarClock,
+  calendar: Calendar,
+  'chart-candlestick': ChartCandlestick,
   'chart-line': ChartLine,
+  'chart-spline': ChartSpline,
   'chart-pie': ChartPie,
   check: Check,
   'chevron-down': ChevronDown,

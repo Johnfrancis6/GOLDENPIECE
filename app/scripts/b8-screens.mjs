@@ -25,7 +25,7 @@ async function shot(route, name, q, act) {
   await page.screenshot({ path: `${out}${name}.png` });
   console.log('shot', name);
 }
-const scrollTo = (y) => () => page.mouse.wheel(0, y);
+const scrollTo = (y) => async () => { await page.mouse.move(180, 420); await page.mouse.wheel(0, y); };
 
 if (want('b8.1')) {
   const S = [
@@ -62,6 +62,40 @@ if (want('b8.1')) {
   await shot('portfolio', 'b8.1-b12-help', 'v=portfolio&scheme=dark', async () => {
     await page.getByRole('button', { name: 'Valeur nette, explication' }).click();
   });
+}
+
+if (want('b8.2')) {
+  const S = [
+    ['b8.2-p6-dark', 'asset', 'v=asset&scheme=dark'],
+    ['b8.2-p6-light', 'asset', 'v=asset&scheme=light'],
+    ['b8.2-p6-en', 'asset', 'v=asset&scheme=dark&lang=en'],
+    ['b8.2-p6-3m-candles-scrub-light', 'asset', 'v=asset&scheme=light&range=3M&mode=candles&scrub=40'],
+    ['b8.2-p6-5y-candles-dark', 'asset', 'v=asset&scheme=dark&range=5Y&mode=candles'],
+    ['b8.2-p6-1y-weekly-candles-dark', 'asset', 'v=asset&scheme=dark&range=1Y&mode=candles'],
+    ['b8.2-p6-line-scrub-dark', 'asset', 'v=asset&scheme=dark&range=3M&scrub=20'],
+    ['b8.2-p6-monthly-light', 'asset', 'v=monthly&scheme=light&range=5Y'],
+    ['b8.2-p6-loading', 'asset', 'v=loading&scheme=dark'],
+    ['b8.2-p6-failed', 'asset', 'v=failed&scheme=light'],
+    ['b8.2-p6-offline', 'asset', 'v=asset&scheme=light&offline=1'],
+    ['b8.2-p6-table', 'asset', 'v=asset&scheme=dark&range=5Y&mode=candles&table=1'],
+    ['b8.2-p3-new-dark', 'trade', 'v=new&scheme=dark'],
+    ['b8.2-p3-buy-dark', 'trade', 'v=buy&scheme=dark'],
+    ['b8.2-p3-buy-light-200', 'trade', 'v=buy&scheme=light&scale=2'],
+    ['b8.2-p3-en', 'trade', 'v=buy&scheme=light&lang=en'],
+    ['b8.2-p3-search-dark', 'trade', 'v=search&scheme=dark'],
+    ['b8.2-p3-date-light', 'trade', 'v=date&scheme=light'],
+    ['b8.2-p3-rejected-dark', 'trade', 'v=rejected&scheme=dark'],
+    ['b8.2-p1-pending-dark', 'portfolio', 'v=portfolio&scheme=dark&trade=pending'],
+    ['b8.2-p1-rejected-light', 'portfolio', 'v=portfolio&scheme=light&trade=rejected'],
+  ];
+  for (const [n, r, q] of S) await shot(r, n, q);
+  await shot('asset', 'b8.2-p6-lower-dark', 'v=asset&scheme=dark', scrollTo(700));
+  await shot('asset', 'b8.2-p6-lower-hidden-light', 'v=hidden&scheme=light', scrollTo(700));
+  await shot('asset', 'b8.2-p6-nopos-dark', 'v=nopos&scheme=dark', scrollTo(700));
+  await shot('asset', 'b8.2-p6-dark-200', 'v=asset&scheme=dark&scale=2');
+  await shot('asset', 'b8.2-p6-dark-200-lower', 'v=asset&scheme=dark&scale=2', scrollTo(1500));
+  await shot('trade', 'b8.2-p3-sell-held-light', 'v=sell&scheme=light', async () => { await page.getByText('Enregistrer', { exact: true }).click(); });
+  await shot('portfolio', 'b8.2-p1-pending-rows-dark', 'v=portfolio&scheme=dark&trade=pending', scrollTo(760));
 }
 
 await browser.close();

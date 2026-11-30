@@ -1,7 +1,7 @@
 /**
  * Dev gallery for S4 P1 Portefeuille (B8.1): fictitious portfolio matching the
  * validated B10 / B11 previews, 360 × 800 shots.
- * Query: v=portfolio|loading|failed|empty|nodebt|hidden|selected + offline=1 + GalleryFrame overrides.
+ * Query: v=portfolio|loading|failed|empty|nodebt|hidden|selected + offline=1 + trade=pending|rejected (B8.2) + GalleryFrame overrides.
  */
 import { useState } from 'react';
 import { useGalleryParams } from '../../dev/GalleryFrame';
@@ -26,7 +26,7 @@ function variant(v: string): Portfolio | null {
 }
 
 export default function PortfolioGallery() {
-  const q = useGalleryParams() as ReturnType<typeof useGalleryParams> & { offline?: string };
+  const q = useGalleryParams() as ReturnType<typeof useGalleryParams> & { offline?: string; trade?: string };
   const v = q.v ?? 'portfolio';
   const [section, setSection] = useState<PSection>('portfolio');
   return (
@@ -34,6 +34,8 @@ export default function PortfolioGallery() {
       portfolio={variant(v)} portfolioLoading={v === 'loading'}
       state={q.offline === '1' ? 'offline' : 'fresh'} fetchedAt={NOW - 2 * 60_000} tz="Africa/Abidjan"
       now={NOW} hidden={v === 'hidden'}
-      onEye={noop} onRetry={noop} onAdd={noop} onQuote={noop} />
+      onEye={noop} onRetry={noop} onAdd={noop} onQuote={noop}
+      pendingTrades={q.trade === 'pending' ? new Set(['SPY', ...(variant(v)?.positions.map((x) => x.instrument_id).slice(0, 1) ?? [])]) : undefined}
+      onRejectedTrade={q.trade === 'rejected' ? noop : undefined} />
   );
 }
