@@ -10,7 +10,7 @@
 import type { Db } from './db/types';
 import type { SyncEngine, TxRow } from './sync';
 import { uuidv7 } from './uuid';
-import { proposeRule, similarKey, type Rule, type Tree, type UserCat } from './categories';
+import { proposeRule, setUserCats, similarKey, type Rule, type Tree, type UserCat } from './categories';
 
 export type Similar = { count: number; ids: string[]; sample: TxRow[] };
 export type MonthStat = { ops: number; spentMinor: number };
@@ -18,12 +18,19 @@ export type MonthStat = { ops: number; spentMinor: number };
 export class CategoryStore {
   constructor(private db: Db, private engine: SyncEngine, private now: () => number = Date.now) {}
 
-  users(): Promise<UserCat[]> {
-    return this.db.getAllAsync<UserCat>('select id, parent_id, name, badge, hidden from user_categories order by name');
+  /** User categories (also published app-wide for names and badges). */
+  async users(): Promise<UserCat[]> {
+    const rows = await this.db.getAllAsync<UserCat>('select id, parent_id, name, badge, hidden from user_categories order by name');
+    setUserCats(rows);
+    return rows;
   }
 
   rules(): Promise<Rule[]> {
     return this.db.getAllAsync<Rule>('select * from rules order by created_at, id');
+  }
+
+  async isPending(txId: string): Promise<boolean> {
+    return !!(await this.db.getFirstAsync<{ n: number }>('select 1 as n from tx_pending where tx_id = ?', txId));
   }
 
   getTx(id: string): Promise<TxRow | null> {
@@ -72,6 +79,7 @@ export class CategoryStore {
           rule.id, rule.field, rule.type, rule.pattern, rule.category_id, this.now());
       }
     });
+    this.engine.touch();
     return { updated: ids.length, ruleId: rule?.id ?? null };
   }
 
@@ -86,12 +94,14 @@ export class CategoryStore {
        on conflict (id) do update set pattern = excluded.pattern, category_id = excluded.category_id, field = excluded.field,
          type = excluded.type, pending = 1`,
       id, field, type, pattern, r.category_id, this.now());
+    this.engine.touch();
     return id;
   }
 
   async deleteRule(id: string): Promise<void> {
     await this.engine.enqueue('delete_rule', { id });
     await this.db.runAsync('delete from rules where id = ?', id);
+    this.engine.touch();
   }
 
   async upsertCategory(c: { id?: string; parent_id: string | null; name: string; badge?: string | null }): Promise<string> {
@@ -102,6 +112,7 @@ export class CategoryStore {
       `insert into user_categories (id, parent_id, name, badge, hidden, pending) values (?, ?, ?, ?, 0, 1)
        on conflict (id) do update set name = excluded.name, badge = excluded.badge, parent_id = excluded.parent_id, pending = 1`,
       id, c.parent_id, name, c.badge ?? null);
+    this.engine.touch();
     return id;
   }
 
@@ -121,6 +132,7 @@ export class CategoryStore {
       await this.db.runAsync(`update rules set category_id = ? where category_id in (${marks})`, target, ...fam);
       await this.db.runAsync(`update user_categories set hidden = 1, pending = 1 where id in (${marks})`, ...fam);
     });
+    this.engine.touch();
     return moved;
   }
 
@@ -154,5 +166,6 @@ export class CategoryStore {
         }
       }
     });
+    this.engine.touch();
   }
 }

@@ -17,6 +17,7 @@ export default function AccountRoute() {
   const back = () => (router.canGoBack() ? router.back() : router.replace('/accounts'));
   return (
     <AccountDetail key={id} accountId={id === 'all' ? null : id} account={account} title={title} hidden={amountsHidden} tz={tz} engine={d?.engine ?? null}
-      txVersion={d?.txVersion ?? 0} txSynced={d?.txSynced ?? false} onBack={back} />
+      txVersion={d?.txVersion ?? 0} txSynced={d?.txSynced ?? false} onBack={back}
+      onOpenTx={(tx) => router.push({ pathname: '/tx/[id]', params: { id: tx } })} />
   );
 }

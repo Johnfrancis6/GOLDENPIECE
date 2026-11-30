@@ -8,6 +8,7 @@
 import type { Db } from './db/types';
 import { uuidv7 } from './uuid';
 import { PAGE, buildTxQuery, matchesQuery, type TxFilters } from './txlist';
+import { CategoryStore } from './catstore';
 
 export class ApiError extends Error {
   constructor(public code: string, public messageKey: string, public status: number, public retryAfterS?: number) {
@@ -67,7 +68,27 @@ export class SyncEngine {
   private listeners = new Set<(e: ReplayEvent) => void>();
   private replaying: Promise<number> | null = null;
 
+  private localListeners = new Set<() => void>();
+  private cats: CategoryStore | null = null;
+  /** Bumped by every local write the lists show (category changes, rules): screens re-read. */
+  localVersion = 0;
+
   constructor(private db: Db, private rpc: Rpc, private now: () => number = Date.now) {}
+
+  get categories(): CategoryStore {
+    if (!this.cats) this.cats = new CategoryStore(this.db, this, this.now);
+    return this.cats;
+  }
+
+  onLocal(fn: () => void): () => void {
+    this.localListeners.add(fn);
+    return () => { this.localListeners.delete(fn); };
+  }
+
+  touch(): void {
+    this.localVersion++;
+    for (const l of this.localListeners) l();
+  }
 
   onReplay(fn: (e: ReplayEvent) => void): () => void {
     this.listeners.add(fn);
@@ -288,7 +309,8 @@ export class SyncEngine {
            category_source = coalesce((select p.old_source from tx_pending p where p.tx_id = transactions.id), 'none')
          where id in (select tx_id from tx_pending where client_id = ?)`, clientId);
     }
-    await this.db.runAsync('delete from tx_pending where client_id = ?', clientId);
+    const r = await this.db.runAsync('delete from tx_pending where client_id = ?', clientId);
+    if (!applied && r.changes > 0) this.touch();
   }
 
   private emit(e: ReplayEvent) {

@@ -144,3 +144,16 @@ export function ruleSentence(lang: Lang, pattern: string): { before: string; aft
     ? { before: `Quand le libellé contient « ${pattern} », classer dans `, after: '' }
     : { before: `When the label contains “${pattern}”, file under `, after: '' };
 }
+
+// ── user categories known app-wide (rows, Home, filters read names through it) ──
+let USERS: UserCat[] = [];
+const userSubs = new Set<() => void>();
+export function setUserCats(list: UserCat[]): void {
+  USERS = list;
+  userSubs.forEach((f) => f());
+}
+export const getUserCats = () => USERS;
+export function subscribeUserCats(f: () => void): () => void {
+  userSubs.add(f);
+  return () => { userSubs.delete(f); };
+}

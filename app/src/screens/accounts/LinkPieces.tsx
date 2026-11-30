@@ -25,7 +25,7 @@ export function ConsentCard({ c }: { c: Consent }) {
   );
 }
 
-function KV({ k, children }: { k: string; children: ReactNode }) {
+export function KV({ k, children }: { k: string; children: ReactNode }) {
   return (
     <View style={{ paddingHorizontal: 16, paddingVertical: 12, gap: 4 }}>
       <Txt v="caption" tone="secondary">{k}</Txt>

@@ -22,7 +22,7 @@ export const TxRowView = memo(function TxRowView({ r, hidden, tz, onPress }: { r
   const name = r.cp_name || r.label || t('category.uncategorised');
   const credit = r.cdt_dbt_ind === 'CRDT';
   const amt = formatAmount(credit ? r.amount_minor : -r.amount_minor, r.currency, t.lang, { row: true, signed: credit, hidden });
-  const cat = r.category_id ? categoryName(r.category_id, t.lang) : t('category.uncategorised');
+  const cat = (r.category_id ? categoryName(r.category_id, t.lang) : null) ?? t('category.uncategorised');
   const sub = `${cat} · ${formatTime(new Date(r.booking_ts), tz)}`;
   const pending = r.status === 'PDNG';
   const flagged = !!r.alert_id;

@@ -53,6 +53,8 @@ export type HomeScreenProps = {
   onEye: () => void;
   onRetry: () => void;
   onOpen: (dest: HomeDest, title: string, id?: string) => void;
+  /** A recent row → A3 operation detail (B7.2). */
+  onOpenTx?: (id: string) => void;
   scrollRef?: ScrollRef;
   /** Tour: no scrolling by the user, no taps. */
   frozen?: boolean;
@@ -149,7 +151,7 @@ function Body(p: HomeScreenProps & { home: Home }) {
               <Txt spec={{ size: 13, lineHeight: 18, weight: 600 }} tone="brand">{t('seeAll')}</Txt>
             </Pressable>
           </View>
-          <Recent rows={p.recent} hidden={p.hidden} tz={p.tz} lang={t.lang} now={p.now} syncing={!p.txSynced} />
+          <Recent rows={p.recent} hidden={p.hidden} tz={p.tz} lang={t.lang} now={p.now} syncing={!p.txSynced} onOpenTx={p.onOpenTx} />
         </Enter>
       </TourTarget>
     </>
@@ -465,8 +467,8 @@ export function rowSubtitle(r: TxRow, tz: string, lang: Lang, now = new Date()):
   return kind ? `${kind} · ${when}` : when;
 }
 
-function Recent({ rows, hidden, tz, lang, now, syncing }: { rows: TxRow[]; hidden: boolean; tz: string; lang: Lang; now: number; syncing: boolean }) {
-  const { c } = useTheme();
+function Recent({ rows, hidden, tz, lang, now, syncing, onOpenTx }: { rows: TxRow[]; hidden: boolean; tz: string; lang: Lang; now: number; syncing: boolean; onOpenTx?: (id: string) => void }) {
+  const { c, scheme } = useTheme();
   const t = useT();
   // first sync still running: skeleton rows, not "no operation"
   if (!rows.length && syncing) return <Card variant="list" style={{ borderRadius: H.list.radius }}><SkeletonRow /><SkeletonRow /><SkeletonRow /></Card>;
@@ -485,8 +487,9 @@ function Recent({ rows, hidden, tz, lang, now, syncing }: { rows: TxRow[]; hidde
         const amt = formatAmount(credit ? r.amount_minor : -r.amount_minor, r.currency, lang, { row: true, signed: credit, hidden });
         const sub = rowSubtitle(r, tz, lang, new Date(now));
         return (
-          <View key={r.id} accessible accessibilityLabel={`${name}, ${sub}, ${amt}`}
-            style={{ flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 64, paddingVertical: 8, borderTopWidth: i ? 1 : 0, borderTopColor: c.border.hairline }}>
+          <Pressable key={r.id} accessibilityRole="button" accessibilityLabel={`${name}, ${sub}, ${amt}`} disabled={!onOpenTx} onPress={() => onOpenTx?.(r.id)}
+            style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 64, paddingVertical: 8, marginHorizontal: -14, paddingHorizontal: 14,
+              borderTopWidth: i ? 1 : 0, borderTopColor: c.border.hairline, backgroundColor: pressed ? T.component.listRow.pressed[scheme] : 'transparent' })}>
             {r.category_id ? <CategoryBadge category={badgeKey(r.category_id)} /> : (
               <View style={{ width: 40, height: 40, borderRadius: 20, backgroundColor: institutionColour(name), alignItems: 'center', justifyContent: 'center' }}>
                 <Txt fixed spec={{ size: 13, lineHeight: 18, weight: 600 }} color={BADGE_TEXT}>{initials(name)}</Txt>
@@ -497,7 +500,7 @@ function Recent({ rows, hidden, tz, lang, now, syncing }: { rows: TxRow[]; hidde
               <Txt v="caption" tone="secondary" numberOfLines={1}>{sub}</Txt>
             </View>
             <Txt spec={{ size: 15, lineHeight: 22, weight: 600, tabular: true }} tone={credit ? 'gain' : 'primary'}>{amt}</Txt>
-          </View>
+          </Pressable>
         );
       })}
     </Card>

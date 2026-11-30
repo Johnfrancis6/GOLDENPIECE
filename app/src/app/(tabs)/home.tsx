@@ -25,6 +25,7 @@ export default function HomeTab() {
   return (
     <HomeScreen home={d.home} recent={d.recent} loading={d.loading} state={d.state} fetchedAt={d.fetchedAt} now={d.now} txSynced={d.txSynced}
       firstName={firstName} demo={st.mode === 'demo'} hidden={amountsHidden} tz={tz}
-      onEye={() => void toggleAmounts()} onRetry={() => void d.refresh()} onOpen={open} scrollRef={ref} />
+      onEye={() => void toggleAmounts()} onRetry={() => void d.refresh()} onOpen={open} scrollRef={ref}
+      onOpenTx={(id) => router.push({ pathname: '/tx/[id]', params: { id } })} />
   );
 }
