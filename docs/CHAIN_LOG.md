@@ -1072,6 +1072,14 @@ Supabase: B7.1-B7.5 are app-side; any RPC/migration they need waits for blocked 
 
 Start: `cd app && npm ci`; read `design/screens/s5-spending.md`, `design/blocks/b21-institution-picker.md`, `b19-step-screen.md`, the S3 delegation note in `design/HANDOFF.md` (D10), and `docs/API.md` (accounts / transactions RPCs). B6's web-preview screenshot helper and gallery are in `app/src/app/gallery`.
 
+### B9.5 addendum — after Franco renewed the secrets (2026-11-30, 18:35 UTC)
+
+- `CLOUDFLARE_API_TOKEN` added → workflow `dashboard-pages` run 46484820442: **deployed** → https://dev.goldenpiece-dashboard.pages.dev (deployment b4e90ead). e2e step failed only because `ubuntu-latest` is now 26.04 and Playwright 1.57 has no Chromium for it → job pinned to `ubuntu-24.04`.
+- e2e part A run from the session **against the deployed site: 11/11 passed** (SPA fallback, CSP, X-Frame-Options, nosniff, HSTS, `/legal` texts 3.5 s cold, guard on 3 routes, no CSP violation, no console error).
+- GitHub secret `SUPABASE_ACCESS_TOKEN` renewed → the failed push run of `batch-nightly` (46479000394) re-run: **success** — the chunked `load_users` ran live on dev. Blocked item 1 lifted for CI.
+- Session proxy token for `api.supabase.com`: this session still gets 401 (the proxy may only pick the new value up in a new session). B7.1 checks it first; if still 401 it tells Franco once.
+- Still open: e2e part B (analyst login) in CI needs `ANALYST_*` secrets (optional, blocked item 3).
+
 ---
 
 ## B7.1 — Accounts · 2026-11-30 · branch `build/b7-accounts-spending-markets`
