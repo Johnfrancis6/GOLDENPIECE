@@ -1,7 +1,7 @@
 /** Local database (ARCHITECTURE §8.1). Versioned with PRAGMA user_version. */
 import type { Db } from './types';
 
-export const SCHEMA_VERSION = 2;
+export const SCHEMA_VERSION = 3;
 
 const V1 = `
 create table if not exists kv (key text primary key, value text not null);
@@ -39,11 +39,19 @@ create table if not exists tx_pending (
 create index if not exists tx_pending_client on tx_pending (client_id);
 `;
 
+/** B7.5: budgets (recurring per top-level category), local changes waiting for the server. */
+const V3 = `
+create table if not exists budgets (
+  id text primary key, category_id text not null, amount integer not null, row_version integer not null default 1,
+  pending integer not null default 0, deleted integer not null default 0);
+`;
+
 export async function migrate(db: Db): Promise<void> {
   const row = await db.getFirstAsync<{ user_version: number }>('pragma user_version');
   const v = row?.user_version ?? 0;
   if (v < 1) await db.execAsync(V1);
   if (v < 2) await db.execAsync(V2);
+  if (v < 3) await db.execAsync(V3);
   if (v < SCHEMA_VERSION) await db.execAsync(`pragma user_version = ${SCHEMA_VERSION}`);
 }
 
@@ -51,5 +59,5 @@ export async function migrate(db: Db): Promise<void> {
 export async function wipe(db: Db): Promise<void> {
   await db.execAsync(`delete from payload_cache; delete from accounts; delete from transactions;
     delete from alerts; delete from outbox; delete from sync_state; delete from kv;
-    delete from user_categories; delete from rules; delete from tx_pending;`);
+    delete from user_categories; delete from rules; delete from tx_pending; delete from budgets;`);
 }

@@ -16,10 +16,13 @@ export default function HomeTab() {
   const firstName = d.boot?.profile.first_name ?? persona;
   const tz = d.boot?.profile.timezone ?? countryByIso(st.country)?.tz ?? 'Africa/Dakar';
   const open = (dest: HomeDest, title: string, id?: string) => {
-    // built in B7.1: link flow, account detail, all operations; the rest stays a placeholder
+    // built in B7.1: link flow, account detail, all operations; B7.5: budgets, sort; the rest stays a placeholder
     if (dest === 'addAccount') return router.push('/account/link');
     if (dest === 'account' && id) return router.push({ pathname: '/account/[id]', params: { id } });
     if (dest === 'operations') return router.push({ pathname: '/account/[id]', params: { id: 'all' } });
+    // B7.5: quick actions Budgets → S5 D3, Classer → A2 filtered on the uncategorised
+    if (dest === 'budgets') return router.navigate({ pathname: '/spending', params: { section: 'budgets' } });
+    if (dest === 'sort') return router.push({ pathname: '/account/[id]', params: { id: 'all', filter: 'uncategorised' } });
     router.push({ pathname: '/soon', params: { title, dest } });
   };
   return (

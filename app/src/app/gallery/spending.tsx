@@ -1,12 +1,14 @@
 /**
  * Dev gallery for S5 Aperçu + Flux (B7.3), fixture data only, for the 360 × 800 screenshots.
- * Query: v=overview|flows|budgets|loading|empty|closed|over|noincome|first + hidden=1, offline=1, expanded=1 + GalleryFrame overrides.
+ * Query: v=overview|flows|budgets|budgets-over|budgets-none|budgets-loading|loading|empty|closed|over|noincome|first
+ * + hidden=1, offline=1, expanded=1 + GalleryFrame overrides.
  */
 import { useState } from 'react';
 import { useGalleryParams } from '../../dev/GalleryFrame';
 import { useT } from '../../i18n';
 import { Tree } from '../../lib/categories';
 import { buildSpending, type Agg, type Ym } from '../../lib/spending';
+import { buildBudgets, type BudgetDef } from '../../lib/budgets';
 import { SpendingScreen } from '../../screens/spending/SpendingScreen';
 import type { Section } from '../../screens/spending/Pieces';
 
@@ -30,12 +32,17 @@ const OCT: Agg[] = [
   a('transfers.family', 'DBIT', 25_000), a(null, 'DBIT', 86_000, 9),
 ];
 
+const bd = (id: string, category_id: string, amount: number, pending = 0): BudgetDef => ({ id, category_id, amount, row_version: 1, pending });
+/** Four budgets, as the S5 preview: one over, one near, two ok. */
+const BUDGETS: BudgetDef[] = [bd('b1', 'groceries', 130_000), bd('b2', 'restaurant', 25_000), bd('b3', 'transport', 100_000), bd('b4', 'leisure', 40_000, 1)];
+const OVER_ALL: BudgetDef[] = [bd('b1', 'groceries', 90_000), bd('b2', 'restaurant', 25_000), bd('b3', 'transport', 50_000)];
+
 export default function SpendingGallery() {
   const q = useGalleryParams() as ReturnType<typeof useGalleryParams> & { hidden?: string; offline?: string };
   const t = useT();
   const v = q.v ?? 'overview';
   const tree = new Tree(t.lang);
-  const [section, setSection] = useState<Section>(v === 'flows' || v === 'over' || v === 'noincome' ? 'flows' : v === 'budgets' ? 'budgets' : 'overview');
+  const [section, setSection] = useState<Section>(v === 'flows' || v === 'over' || v === 'noincome' ? 'flows' : v.startsWith('budgets') ? 'budgets' : 'overview');
   const nov: Ym = { y: 2026, mo: 11 };
   const oct: Ym = { y: 2026, mo: 10 };
   const month = v === 'closed' ? oct : nov;
@@ -47,8 +54,10 @@ export default function SpendingGallery() {
   const spending = v === 'loading' ? null
     : v === 'empty' ? buildSpending(nov, false, [], OCT, OCT, tree)
     : buildSpending(month, v === 'closed', cur, prev, prev, tree);
+  const defs = v === 'budgets-none' ? [] : v === 'budgets-over' ? OVER_ALL : BUDGETS;
+  const budgets = v === 'budgets-loading' ? null : buildBudgets(defs, spending);
   return (
-    <SpendingScreen spending={spending} loading={v === 'loading'} months={[nov, oct, { y: 2026, mo: 9 }, { y: 2026, mo: 8 }]} month={month} onMonth={noop}
+    <SpendingScreen spending={spending} budgets={budgets} budgetPending={new Set(defs.filter((x) => x.pending).map((x) => x.id))} onOpenBudget={noop} loading={v === 'loading'} months={[nov, oct, { y: 2026, mo: 9 }, { y: 2026, mo: 8 }]} month={month} onMonth={noop}
       section={section} onSection={setSection} tree={tree} rulesCount={4} currency="XOF" hidden={q.hidden === '1'} tz="Africa/Dakar" now={NOW}
       state={q.offline === '1' ? 'offline' : 'fresh'} fetchedAt={NOW - 3 * 60_000}
       onEye={noop} onRetry={noop} onSort={noop} onRules={noop} onCreateBudget={noop} onAddIncome={noop} />

@@ -101,8 +101,9 @@ Size ≈ 2.5 KB; `not_modified` most opens.
 |---|---|---|---|
 | Month overview | `api.get_spending(p_month, p_etag)` | `by_category[{category_id, spent, prev_month, change_pct}]`, `indicators{savings_rate, reste_a_vivre, fixed_share, mom_change}`, `income`, `uncategorised_count` | 2 KB |
 | Flows (Sankey) | `api.get_flows(p_month, p_etag)` | `nodes[{id, kind: income|category|savings, label_key|name}]`, `links[{source, target, value}]` (≤ 25 links; small categories grouped "Autres") | 1.5 KB |
-| Budgets | `api.get_budgets(p_month, p_etag)` | `[{id, category_id, amount, spent, pct, state: ok|80|100}]` | 1 KB |
-| Edit budget | `api.upsert_budget` | `{p_client_id, category_id, amount, month?, p_base_version}` → `{status}` | 0.1 KB |
+| Budgets | `api.get_budgets(p_month, p_etag)` | **as built B7.5**: `{month, closed, ref_currency, spent, budgeted, left, items[{id, category_id, amount, spent, left, pct, state: ok|80|100, recurring, month, row_version}]}`, items highest `spent/amount` first | 1 KB |
+| Edit budget | `api.upsert_budget(p_client_id, p_id, p_category_id, p_amount, p_month?, p_base_version?)` | `{status: applied, id, row_version}` or `{status: conflict, current}` | 0.1 KB |
+| Delete budget | `api.delete_budget(p_client_id, p_id)` (B7.5) | `{status, deleted}` | 0.1 KB |
 | Categories & rules | `api.get_categories(p_etag)` | `tree[{id, parent_id, name, icon, is_user, hidden}]`, `rules[{id, field, type, pattern, category_id, source}]` | 3 KB |
 | Edit category / rule | `api.upsert_category`, `api.upsert_rule`, `api.delete_rule` | `{status}` | 0.1 KB |
 
@@ -113,6 +114,12 @@ Size ≈ 2.5 KB; `not_modified` most opens.
 - `fixed` = money out in `ref.categories.is_fixed_charge` categories. `savings_rate = (income − spent) / income`, `reste_a_vivre = income − fixed`, `fixed_share = fixed / income` (all null when `income = 0`); `mom_change` = spent vs the previous month **up to the same point of the month** (whole months once the month is closed), null when the previous month had no spending.
 - Added to the response: `spent`, `fixed`, `prev_spent`, `closed` (month over), `income_sources[{id, amount}]` (income sub-categories, for G5).
 - `get_flows`: one hub; sources = income sub-categories (≤ 6, rest "Autres revenus"); uses = top 6 categories (the "Autres" category excluded) + "Autres" (the rest, "Autres" and the uncategorised) + "Épargne" (`income − spent` when > 0); spending above income → an "Épargne" **source** of the gap and no Épargne use.
+
+**Budgets (B7.5, migrations `20261203000100_budgets`, `…0200_budgets_version`)**:
+- A budget is set on a **top-level spending category** (a ref root other than `income` / `savings`, or a top-level user category `u:<uuid>`; `budget.category` otherwise); `amount` in minor units of the profile `ref_currency` (stored with it, converted if the reference currency changes); `month` null = recurring (the app only creates these), `'YYYY-MM'` = override for that month; one budget per category and month (`budget.exists`).
+- `spent` = that category's `by_category.spent` of `get_spending` for the month (same rows, same exclusions, sub-categories included); `pct = round(spent × 100 / amount)`; `state` `ok` < 80, `80` for 80-99, `100` from 100 (the app's C17 colour uses B6's > 100 for "over").
+- **Alerts** (`core.check_budgets`, run by a statement trigger after every insert / update of `core.transactions` and after `upsert_budget`): 80 % then 100 % raise one `core.alerts` row `kind 'budget'`, `band 'info'`, `status 'open'`, reason `{code: budget80|budget100, params{budget_id, category, pct, month, last_day, budgeted, left, currency}}` **once per budget and month** (`notified_80` / `notified_100` hold the month); crossing straight to 100 % raises only `budget100`; the newer alert closes the older one; past months' open budget alerts are closed. An edit (or a deletion) that drops the current month below 80 % (resp. 100 %) re-arms the thresholds and closes the open alert (N §4). The bookkeeping does not bump `row_version`.
+- `get_home.budget` = `{month, spent, budgeted, left, worst{category_id, pct, spent, budgeted, left}}` from the same function (null without budget).
 
 ### 2.7 Risk (§2.6)
 
@@ -176,6 +183,8 @@ applied|duplicate|conflict|rejected, reason_key?, current?}]`.
 | `upsert_rule` | `{id, field, type, pattern, category_id}` | upsert the user's rule (pattern stored as typed, matched through `core.norm_text`) |
 | `delete_rule` | `{id}` | delete the user's rule |
 | `upsert_category` | `{id, parent_id \| null, name, badge \| null, hidden, move_to?}` | upsert `core.user_categories`; `badge` = one of the 12 C21 palette keys (stored in `icon`); `hidden = true` hides its sub-categories too and moves their operations and rules to `move_to` (else the parent, else `other`), deletes their budgets. **Built B7.4**: `parent_id` nullable, no FK; trigger `core.check_parent_category` (null, a ref id, or a top-level user category of the same user: two levels at most) |
+| `upsert_budget` (B7.5) | `{id, category_id, amount, month?, base_version \| null}` | `api.upsert_budget` (create when `id` is new; `base_version` checked on edits) |
+| `delete_budget` (B7.5) | `{id}` | `api.delete_budget` (its open alert closed) |
 
 **User category ids** (B7.4): `'u:<uuid>'` everywhere (transactions, rules, budgets, `get_categories`, the app); mutations also accept a bare uuid (`core.cat_id`). Rule patterns are stored as typed (the app writes capitals) and matched as `core.norm_text(pattern)` inside `norm_text(remittance || ' ' || cp_name)`; user rules: longest pattern first (as the app's `pickRule`), then priority, id.
 
@@ -213,7 +222,7 @@ country list, fonts and tour data are in the APK).
 | `categorise-llm` | pg_cron every 5 min if backlog | batch ≤ 40, Groq JSON mode, writes `category_source='ai'` |
 | `market-refresh` | pg_cron (*/10 crypto, */15 quotes, hourly FX) | `{kind}` → upserts `mkt.*`, bumps `mkt.version` |
 | `market-eod` | pg_cron 22:30 UTC Mon-Fri; FRED 14:00 UTC daily | daily bars, Frankfurter, FRED |
-| `notify` | pg_net from `api.analyst_decide`, reminders, budget alerts, **concentration breach (nightly batch), learning finished** (BACKEND_NEEDS #6) | `{user_id, alert_id, kind}` → Expo push **data message** `{type, channel, alert_id?, title_key, args{op_type, operator, payee_short, time, bank, category, asset, share, threshold, amount?}, sent_at}`; payee shortened server-side ("Awa K."); `amount` only when the user turned "Montants visibles" on (BACKEND_NEEDS #6) |
+| `notify` | pg_net from `api.analyst_decide`, reminders, budget alerts, **concentration breach (nightly batch), learning finished** (BACKEND_NEEDS #6) | `{user_id, alert_id, kind}` → Expo push **data message** `{type, channel, alert_id?, title_key, args{op_type, operator, payee_short, time, bank, category, asset, share, threshold, pct, month, last_day, amount?, left?, budgeted?}, sent_at}`; payee shortened server-side ("Awa K."); `amount` only when the user turned "Montants visibles" on (BACKEND_NEEDS #6); budget types (B7.5) carry `pct`, `month`, `last_day` and, with amounts visible, `left` / `budgeted` as `{m, c}` |
 | `dispatch-batch` | pg_cron 02:00 UTC + every 5 min if `ops.recompute_queue` not empty | GitHub `POST /repos/Johnfrancis6/GOLDENPIECE/actions/workflows/<file>/dispatches` |
 | `simulated-analyst` | pg_cron every 2 min (S2-4, accepted) | decides escalated alerts of persona-based users older than 10 min from ground truth, `simulated=true` |
 | `account-cleanup` | pg_cron 03:00 UTC | deletes expired demo clones, exports, old rows (DATA_MODEL §5) |

@@ -1,6 +1,6 @@
 /**
- * S5 Dépenses (screens/s5-spending.md), Aperçu (D1) + Flux (D2); Budgets (D3)
- * is a placeholder until B7.4. Pure view: data in props.
+ * S5 Dépenses (screens/s5-spending.md), Aperçu (D1) + Flux (D2) + Budgets (D3,
+ * B7.5, ./Budgets.tsx). Pure view: data in props.
  *  - frame: large title + eye, C8 state banner, C12 section pills, ONE B8
  *    month pill shared by the sections (→ C9 month list);
  *  - Aperçu: C8 info banner "N opérations à classer" (tag icon), hero = the
@@ -27,6 +27,8 @@ import { StateBanner } from '../home/HomeScreen';
 import { Bars, BarsLegend, ExpandButton, type BarView } from './Bars';
 import { FlowLists, Sankey } from './Sankey';
 import { StatTiles, StatTilesSkeleton } from './StatTiles';
+import { BudgetsSection } from './Budgets';
+import type { BudgetView } from '../../lib/budgets';
 import {
   FrameControls, Freshness as FreshLine, InsufficientBox, SplitAmount, inSentence, signedPct, MonthPill, MonthSheet, SectionPills, TableRow, TableSheet, freshnessText,
   useSpendChange, type Section,
@@ -57,7 +59,11 @@ export type SpendingScreenProps = {
   /** C8 "Classer": A2 filtered on the uncategorised operations. */
   onSort: () => void;
   onRules: () => void;
+  /** D3 rows for the chosen month (null while loading). */
+  budgets: BudgetView | null;
+  budgetPending?: Set<string>;
   onCreateBudget: () => void;
+  onOpenBudget: (id: string) => void;
   onAddIncome: () => void;
   onPull?: () => void;
   pulling?: boolean;
@@ -91,7 +97,8 @@ export function SpendingScreen({ scrollRef, ...p }: SpendingScreenProps) {
         <MonthPill month={p.month} thisYear={thisYear} onPress={() => setMonthOpen(true)} />
       </View>
       <Animated.View style={{ opacity: fade, paddingHorizontal: M, marginTop: 16 }}>
-        {p.section === 'budgets' ? <BudgetsPlaceholder onCreate={p.onCreateBudget} />
+        {p.section === 'budgets' ? <BudgetsSection view={p.loading && !p.spending ? null : p.budgets} pendingIds={p.budgetPending} tree={p.tree}
+            currency={p.currency} hidden={p.hidden} onCreate={p.onCreateBudget} onOpen={p.onOpenBudget} />
           : p.loading && !p.spending ? <OverviewSkeleton />
           : !p.spending || p.spending.ops === 0 ? <EmptyMonth />
           : p.section === 'overview' ? <Overview key={p.spending.month} {...p} s={p.spending} thisYear={thisYear} />
@@ -105,11 +112,6 @@ export function SpendingScreen({ scrollRef, ...p }: SpendingScreenProps) {
 function EmptyMonth() {
   const t = useT();
   return <EmptyState title={t('S5.empty.title')} text={t('S5.empty.text')} />;
-}
-
-function BudgetsPlaceholder({ onCreate }: { onCreate: () => void }) {
-  const t = useT();
-  return <EmptyState title={t('S5.budgets.create')} text={t('S5.budgets.empty')} action={{ label: t('S5.budgets.create'), icon: 'plus', onPress: onCreate }} />;
 }
 
 type BodyProps = Omit<SpendingScreenProps, 'scrollRef'> & { s: Spending; thisYear: number };

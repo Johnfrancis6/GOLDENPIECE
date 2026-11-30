@@ -1290,3 +1290,55 @@ Checks: pgTAP `supabase/tests/categories_spending.test.sql` **39/39 on dev** (ro
 ### Next: B7.5 — Budgets (same branch, plan unchanged)
 
 Start: `cd app && npm ci`; read `design/blocks/b6-budget-ring.md`, `b18-form.md`, S5 §2 Budgets in `design/screens/s5-spending.md`, API.md §2.6 (`get_budgets`, `upsert_budget`), DATA_MODEL §2.4 `core.budgets`, the budget alert path of B5 (`ops.push_log` types `budget80` / `budget100`, `get_home.budget`). Build `get_budgets` / `upsert_budget` (+ `apply_mutations` route, budgets use `u:<uuid>` ids too) as a migration applied with `python3 scripts/sb_api.py migrate`, pgTAP like `supabase/tests/categories_spending.test.sql`; replace `BudgetsPlaceholder` in `app/src/screens/spending/SpendingScreen.tsx`.
+
+---
+
+## B7.5 — Budgets · 2026-11-30 · branch `build/b7-accounts-spending-markets`
+
+Started by B7.4's hand-over prompt. Supabase Management API **200**: two migrations applied to `goldenpiece-dev` only.
+
+### Done
+
+| Step | Where | State |
+|---|---|---|
+| 1. **Server**: `core.budget_status` (spent = the S5 `by_category` spent of the root, from `core.spending_data` → D3, Aperçu, Home agree), `api.get_budgets(p_month, p_etag)`, `api.upsert_budget` (top-level spending categories only, one per category and month, `base_version` conflict), `api.delete_budget`, both routed by `apply_mutations`; `get_home.budget` now = `core.home_budget` (was: all debits with a prefix match, not the S5 definitions); `core.touch_budget` keeps `row_version` when only the 80 / 100 % bookkeeping changes | `supabase/migrations/20261203000100_budgets.sql`, `…0200_budgets_version.sql` | done, **applied to dev** |
+| 2. **80 / 100 % alerts**: `core.check_budgets` via a statement trigger on `core.transactions` (insert + update: ingest, sim, `set_category`) and after `upsert_budget`; once per budget and month, straight to 100 % → only `budget100`, newer closes older, past months closed, edit below the threshold re-arms + closes; push payload args `pct`, `month`, `last_day` (+ `left` / `budgeted` when amounts are visible) for N 5a / 5b | same migration (`ops.notify_payload` replaced) | done |
+| 3. **D3 Budgets section** (replaces `BudgetsPlaceholder`): hero "Reste sur vos budgets" (over all: "Dépassé de …" in the B6 over colour) + "{spent} dépensés sur {planned} prévus." · one C7 card of B6 rows (C21 badge 40, name, status line "Reste …" / "Dépassé de …", C17 row ring 52, highest % first, C14 "En attente" while queued) · C1 secondary "+ Créer un budget"; empty = C19 piggy bank + primary; loading = C18 rows; hidden amounts keep the % and rings | `src/screens/spending/Budgets.tsx`, `SpendingScreen.tsx`, `src/state/spending.ts` | done |
+| 4. **B18 budget form** `/budget/new`, `/budget/<id>`: `x` (C10 "Abandonner la saisie ?" only when changed), Catégorie (C9 sheet of budgetable roots without a budget), Montant par mois (digits grouped, currency suffix, "Déjà dépensé en novembre : …"), first invalid field gets the C2 error, pinned "Enregistrer" + offline caption, edit → "Supprimer le budget" (C10); saves through the outbox, toast "Budget enregistré" / "Enregistré · en attente de connexion" | `src/screens/spending/BudgetForm.tsx`, `src/app/budget/[id].tsx` | done |
+| 5. **App data**: SQLite v3 `budgets`, `BudgetStore` (upsert / remove → outbox `upsert_budget` / `delete_budget`, `syncServer` → `get_budgets` etag-cached after each refresh, server copy wins once nothing is queued), pure `buildBudgets` on the local S5 spending (offline-first); Home quick actions **Budgets** → S5 D3 and **Classer** → A2 "Non classé" (were placeholders) | `src/lib/budgets.ts`, `db/schema.ts`, `sync.ts`, `state/data.tsx`, `(tabs)/home.tsx`, `(tabs)/spending.tsx` | done |
+
+Checks: pgTAP `supabase/tests/budgets.test.sql` **36/36 on dev** (rolled back); whole suite re-run on dev: analytics 33, api_skeleton 22, app_sync 30, categories_spending 39, iban 30, iforest 2, llm_backlog 4, market 40, money 210, provider_sim 41, rls_core 75, schema_guard 11, scoring 53 — all ok. App: `npx jest` **148 passed + 1 live skipped** (+12: rows from S5 spending, states, totals, thresholds, budgetable roots, amount field, outbox args, server copy / settle, etag, wipe), `tsc`, `expo lint` clean.
+Screenshots (360 × 800, scale 1, quantised 128 colours, `expo export -p web` served with COOP/COEP): `docs/screens/b7/b7.5-*.png` (21) — D3 dark / light / dark 200 % / light 200 % / hidden / EN / over dark / over light / empty / loading / offline; B18 new dark / light, edit dark / light 200 % / EN, category sheet (required missing), amount error, filled, discard dialog, delete dialog. No text overlap (D12) found; at 200 % the status line wraps (B6 §5 allows it). `scripts/b7-screens.mjs … b7.5` shoots them; the B7.3 "budgets placeholder" shot is gone.
+
+### Measured (2026-11-30, dev, rolled back)
+
+- `core.budget_status` for the largest dev user (1,540 operations, 4 budgets): **59 ms** server-side; `get_budgets` envelope **1.0 KB** (contract 1 KB).
+- One `core.transactions` update for that user with the budget trigger (check + one alert raised + push queued): **99 ms** server-side. Users without a budget pay one `exists` per statement.
+
+### Decisions [B7.5] (one line each)
+
+- Budgets only on top-level spending categories (not `income`, `savings`; `transfers` allowed): D3 rows are per category and S5 spent is per root.
+- The app creates **recurring** budgets only (the form has no month field; B18 lists no D3 fields); the server also takes `month` overrides, which the app ignores locally.
+- `state` in `get_budgets` = `ok` / `80` / `100` as the contract; the ring colour uses B6/C17 (> 100 = over, 100 % exactly = near).
+- Over all budgets: the hero keeps the label "Reste sur vos budgets" and shows "Dépassé de …" as the value line in the over colour.
+- Status line amounts in the row form ("12 000 F"), abbreviated from 10 M ("Reste 1,2 M F", B6 §3).
+- Hidden amounts: "Reste ••• F" / "Dépassé", the hero "••• F CFA"; percentages and rings stay.
+- Amount field: digits only (XOF / XAF whole francs; EUR / USD whole units × 100), currency shown as a suffix; max 10¹² minor.
+- Delete copy (not in the design): "Supprimer le budget {nom} ?" / "Vos opérations ne changent pas. Les alertes de ce budget s'arrêtent."
+- Pending budgets show the C14 "En attente" tag in the row (B18 §2 offline rule applied to D3).
+- Empty-state title "Créer un budget" (as the B7.3 placeholder; B6 gives only the sentence and the button).
+- Not built (minor): B6 tile/row stagger and value-change count-up (rings sweep once on mount); B6 Home tiles (S2 v2 has no budget section: the quick action opens D3).
+
+### Blocked
+
+- Phone measurements (DEVICE_TEST): no phone in the chain.
+- Budget pushes on a device (N 5a / 5b rendering, channel `budgets`): payload ready; the app's push handling is B8.
+
+### Defects open
+
+- `get_categories` 6.7 KB raw (B7.4), FlashList web `collapsable` dev warning, `core.pick_category` unused: unchanged.
+- In-app budget alert card (B4 kind `budget` on S6 / L1): S6 is B8 — the alert rows exist (`core.alerts kind 'budget'`).
+
+### Next: B7.6 — Markets watchlist + close (same branch, plan unchanged)
+
+Start: `cd app && npm ci`; read `design/blocks/b9-quote-row.md`, the P7 / markets parts of `design/screens/s4-placements.md`, API.md §2.5 (`get_markets`, watchlist), DATA_MODEL §2.5. Build the watchlist (B9 rows + G2 sparklines, add / remove / reorder, instrument search — server RPCs + outbox routes if missing, migration via `python3 scripts/sb_api.py migrate`, pgTAP), the data-budget check (2-day script in DEVICE_TEST + web measurement of sync payloads, ≤ 1 MB/day; `get_categories` 6.7 KB is a candidate to trim), then the B7 summary in CHAIN_LOG, PR #13 ready for review, and create **B8.1** (new branch `build/b8-…` from this one, B8 plan by block and step first; B8 includes S6 alerts with the budget kind and device push rendering of `budget80` / `budget100`).

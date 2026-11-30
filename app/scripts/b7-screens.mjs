@@ -1,8 +1,8 @@
 /**
  * B7 screenshots of the accounts gallery at 360 × 800 (scale 1) + a web
  * scroll timing of the 1,000-row list. Needs `npx expo start --web` running.
- *   node scripts/b7-screens.mjs [base=http://localhost:8081] [outDir=../docs/screens/b7] [only=b7.1|b7.3]
- * (`only=b7.1` = the B7.1 / B7.2 shots + the scroll timing; `only=b7.3` = S5 spending.)
+ *   node scripts/b7-screens.mjs [base=http://localhost:8081] [outDir=../docs/screens/b7] [only=b7.1|b7.3|b7.5]
+ * (`only=b7.1` = the B7.1 / B7.2 shots + the scroll timing; `only=b7.3` = S5 spending; `only=b7.5` = budgets.)
  */
 import { mkdirSync } from 'node:fs';
 import { createRequire } from 'node:module';
@@ -95,7 +95,7 @@ const SHOTS3 = [
   ['b7.3-s5-flux-dark', 'v=flows&scheme=dark'], ['b7.3-s5-flux-light', 'v=flows&scheme=light'],
   ['b7.3-s5-flux-200', 'v=flows&scheme=dark&scale=2'], ['b7.3-s5-flux-light-200', 'v=flows&scheme=light&scale=2'],
   ['b7.3-s5-flux-over', 'v=over&scheme=dark'], ['b7.3-s5-flux-noincome', 'v=noincome&scheme=light'],
-  ['b7.3-s5-flux-hidden', 'v=flows&scheme=dark&hidden=1'], ['b7.3-s5-budgets-placeholder', 'v=budgets&scheme=dark'],
+  ['b7.3-s5-flux-hidden', 'v=flows&scheme=dark&hidden=1'],
 ];
 const scrollTo = (y) => page.evaluate((y) => {
   const sc = [...document.querySelectorAll('div')].filter((d) => d.scrollHeight > d.clientHeight + 40 && getComputedStyle(d).overflowY !== 'visible')
@@ -137,6 +137,37 @@ if (want('b7.3')) {
   await page.screenshot({ path: `${out}b7.3-s5-flux-selected.png` }); console.log('shot flux selected');
   await page.getByText('Voir en tableau').click(); await page.waitForTimeout(700);
   await page.screenshot({ path: `${out}b7.3-s5-flux-table.png` }); console.log('shot flux table');
+}
+
+
+// B7.5: S5 Budgets (D3, B6 rows) + B18 budget form
+if (want('b7.5')) {
+  const SHOTS5 = [
+    ['b7.5-d3-dark', 'v=budgets&scheme=dark'], ['b7.5-d3-light', 'v=budgets&scheme=light'], ['b7.5-d3-dark-200', 'v=budgets&scheme=dark&scale=2'],
+    ['b7.5-d3-light-200', 'v=budgets&scheme=light&scale=2'], ['b7.5-d3-hidden', 'v=budgets&scheme=dark&hidden=1'], ['b7.5-d3-en', 'v=budgets&scheme=light&lang=en'],
+    ['b7.5-d3-over', 'v=budgets-over&scheme=dark'], ['b7.5-d3-over-light', 'v=budgets-over&scheme=light'], ['b7.5-d3-empty', 'v=budgets-none&scheme=dark'],
+    ['b7.5-d3-loading', 'v=budgets-loading&scheme=dark'], ['b7.5-d3-offline', 'v=budgets&scheme=dark&offline=1'],
+  ];
+  for (const [name, q] of SHOTS5) { await go3(q); await page.screenshot({ path: `${out}${name}.png` }); console.log('shot', name); }
+  const goF = async (q) => { await page.goto(`${base}/gallery/budget?${q}&opening=0`, { waitUntil: 'networkidle' }); await page.waitForTimeout(1200); };
+  for (const [name, q] of [['b7.5-b18-new-dark', 'v=new&scheme=dark'], ['b7.5-b18-new-light', 'v=new&scheme=light'], ['b7.5-b18-edit-dark', 'v=edit&scheme=dark'],
+    ['b7.5-b18-edit-light-200', 'v=edit&scheme=light&scale=2'], ['b7.5-b18-edit-en', 'v=edit&scheme=dark&lang=en']]) {
+    await goF(q); await page.screenshot({ path: `${out}${name}.png` }); console.log('shot', name);
+  }
+  // required missing → category sheet opens; then amount error
+  await goF('v=new&scheme=dark');
+  await page.getByText('Enregistrer', { exact: true }).click(); await page.waitForTimeout(700);
+  await page.screenshot({ path: `${out}b7.5-b18-picker.png` }); console.log('shot picker');
+  await page.getByText('Transport', { exact: true }).click(); await page.waitForTimeout(500);
+  await page.getByText('Enregistrer', { exact: true }).click(); await page.waitForTimeout(500);
+  await page.screenshot({ path: `${out}b7.5-b18-error.png` }); console.log('shot error');
+  await page.getByLabel(/^Montant par mois/).fill('100000'); await page.waitForTimeout(300);
+  await page.screenshot({ path: `${out}b7.5-b18-filled.png` }); console.log('shot filled');
+  await page.getByLabel('Fermer').click(); await page.waitForTimeout(600);
+  await page.screenshot({ path: `${out}b7.5-b18-discard.png` }); console.log('shot discard');
+  await goF('v=edit&scheme=light');
+  await page.getByText('Supprimer le budget', { exact: true }).click(); await page.waitForTimeout(600);
+  await page.screenshot({ path: `${out}b7.5-b18-delete.png` }); console.log('shot delete');
 }
 
 if (want('b7.1')) {

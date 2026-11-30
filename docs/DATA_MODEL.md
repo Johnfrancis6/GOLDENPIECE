@@ -290,7 +290,7 @@ create table core.budgets (
   row_version int not null default 1, updated_at timestamptz not null default now(),
   unique (user_id, category_id, month)
 );
--- api.budget_status view: spent this month per budget (SQL, user TZ month boundaries)
+-- B7.5: core.budget_status(user, month) = spent per budget from core.spending_data (S5 definitions); core.check_budgets raises 80 / 100 % alerts (API.md §2.6)
 ```
 
 ### 2.5 Market (`mkt`)

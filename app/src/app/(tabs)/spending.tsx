@@ -1,6 +1,6 @@
-/** Dépenses tab: S5 Aperçu + Flux (B7.3) on the local cache; Budgets comes with B7.4. */
-import { useState } from 'react';
-import { router } from 'expo-router';
+/** Dépenses tab: S5 Aperçu + Flux (B7.3) + Budgets (B7.5) on the local cache. */
+import { useEffect, useState } from 'react';
+import { router, useLocalSearchParams } from 'expo-router';
 import { useApp } from '../../state/app';
 import { useData } from '../../state/data';
 import { useSpendingData } from '../../state/spending';
@@ -17,6 +17,15 @@ export default function SpendingTab() {
   const [pulling, setPulling] = useState(false);
   const tz = d.boot?.profile.timezone ?? countryByIso(st.country)?.tz ?? 'Africa/Dakar';
   const s = useSpendingData(tz, t.lang);
+  // Home quick action "Budgets" (S2) and the Settings row open the D3 section directly
+  const { section } = useLocalSearchParams<{ section?: string }>();
+  useEffect(() => {
+    if (section === 'budgets' || section === 'overview' || section === 'flows') {
+      s.setSection(section);
+      router.setParams({ section: undefined });
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [section]);
   const onPull = async () => {
     setPulling(true);
     try {
@@ -34,7 +43,9 @@ export default function SpendingTab() {
       onEye={() => void toggleAmounts()} onRetry={() => void d.refresh()}
       onSort={() => router.push({ pathname: '/account/[id]', params: { id: 'all', filter: 'uncategorised' } })}
       onRules={() => router.push('/categories')}
-      onCreateBudget={() => router.push({ pathname: '/soon', params: { title: t('S5.budgets.create'), dest: 'budgets' } })}
+      budgets={s.budgets} budgetPending={s.budgetPending}
+      onCreateBudget={() => router.push({ pathname: '/budget/[id]', params: { id: 'new' } })}
+      onOpenBudget={(id) => router.push({ pathname: '/budget/[id]', params: { id } })}
       onAddIncome={() => router.push({ pathname: '/soon', params: { title: t('S5.addIncome'), dest: 'income' } })} />
   );
 }

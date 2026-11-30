@@ -9,6 +9,7 @@ import type { Db } from './db/types';
 import { uuidv7 } from './uuid';
 import { PAGE, buildTxQuery, matchesQuery, type TxFilters } from './txlist';
 import { CategoryStore } from './catstore';
+import { BudgetStore } from './budgets';
 
 export class ApiError extends Error {
   constructor(public code: string, public messageKey: string, public status: number, public retryAfterS?: number) {
@@ -70,6 +71,7 @@ export class SyncEngine {
 
   private localListeners = new Set<() => void>();
   private cats: CategoryStore | null = null;
+  private buds: BudgetStore | null = null;
   /** Bumped by every local write the lists show (category changes, rules): screens re-read. */
   localVersion = 0;
 
@@ -78,6 +80,11 @@ export class SyncEngine {
   /** The local database, for read-only screen queries (S5 spending, B7.3). */
   get local(): Db {
     return this.db;
+  }
+
+  get budgets(): BudgetStore {
+    if (!this.buds) this.buds = new BudgetStore(this.db, this);
+    return this.buds;
   }
 
   get categories(): CategoryStore {
