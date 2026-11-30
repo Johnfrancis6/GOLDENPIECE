@@ -7,6 +7,7 @@ import type { Bind } from './db/types';
 import type { TxRow } from './sync';
 import { fold } from './countries';
 import { zoned } from './format';
+import { getUserCats } from './categories';
 import categories from '../data/categories.json';
 
 export type Direction = 'all' | 'in' | 'out';
@@ -49,13 +50,23 @@ export function periodStart(p: Period, now: Date, tz: string): Date | null {
   return d;
 }
 
-/** Category id and all its descendants (bundled tree, 2 levels). */
+/** This local month as [from, to) ISO instants (B22 "ce mois"). */
+export function monthRange(now: Date, tz: string): [string, string] {
+  const z = zoned(now, tz);
+  const offset = Date.UTC(z.y, z.mo - 1, z.d, z.h, z.mi) - Math.floor(now.getTime() / 60_000) * 60_000;
+  return [new Date(Date.UTC(z.y, z.mo - 1, 1) - offset).toISOString(), new Date(Date.UTC(z.y, z.mo, 1) - offset).toISOString()];
+}
+
+/** Category id and all its descendants (bundled tree + the user's categories, B7.2). */
 export function withChildren(ids: string[]): string[] {
+  const all = [...(categories as { id: string; parent: string | null }[]),
+    ...getUserCats().filter((u) => !u.hidden).map((u) => ({ id: u.id, parent: u.parent_id }))];
   const out = new Set<string>();
-  for (const id of ids) {
+  const add = (id: string, depth: number) => {
     out.add(id);
-    for (const c of categories as { id: string; parent: string | null }[]) if (c.parent === id) out.add(c.id);
-  }
+    if (depth < 3) for (const c of all) if (c.parent === id && !out.has(c.id)) add(c.id, depth + 1);
+  };
+  for (const id of ids) add(id, 0);
   return [...out];
 }
 

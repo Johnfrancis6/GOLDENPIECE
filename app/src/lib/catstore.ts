@@ -136,6 +136,14 @@ export class CategoryStore {
     return moved;
   }
 
+  /** All operations filed in these categories (delete confirmation text). */
+  async countOps(ids: string[]): Promise<number> {
+    if (!ids.length) return 0;
+    const r = await this.db.getFirstAsync<{ n: number }>(
+      `select count(*) as n from transactions where category_id in (${ids.map(() => '?').join(',')})`, ...ids);
+    return Number(r?.n ?? 0);
+  }
+
   /** Operations and money out per category id in [from, to) (booking_ts ISO strings). */
   async monthStats(from: string, to: string): Promise<Map<string, MonthStat>> {
     const rows = await this.db.getAllAsync<{ category_id: string | null; n: number; out: number }>(
