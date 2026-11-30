@@ -43,14 +43,26 @@ legal proximity, no technical difference].
 
 Read in Settings → About phone, and fill in:
 
+Read by Franco on his phone (screenshots of Paramètres → Mon téléphone,
+sent to session B9.5, 2026-11-30):
+
 | Field | Value |
 |---|---|
-| Android version | |
-| RAM (and "extended RAM" if any) | |
-| Storage (total / free) | |
-| Processor | |
-| Screen resolution | |
-| Operator / usual network | |
+| Model | TECNO KN4 (TECNO SPARK 50), hardware version V1.3 |
+| Android version | **Android 16**, build 16.3.0.160SP02 (OP003PF001AZ) — TECNO HiOS skin |
+| RAM (and "extended RAM" if any) | **4 GB** + 4 GB extended (virtual, on storage) |
+| Storage (total / free) | 128 GB total, 75.75 GB used (≈ 52 GB free) |
+| Processor | **MediaTek Helio G81** (arm64: 2 × Cortex-A75 + 6 × Cortex-A55, Mali-G52 GPU) |
+| Screen resolution | **720 × 1576** px (HD+; ≈ 360 × 788 dp at the usual 320 dpi density [assumed, not read]) |
+| Cameras | rear 50 MP, front 8 MP |
+| Battery | 6700 mAh |
+| Operator / usual network | not given yet — ask Franco when the network budgets are measured (B10) |
+
+Consequences for the build: arm64-v8a only APK is right (B6.6); 4 GB
+physical RAM keeps the ≤ 200 MB PSS budget; 720 px wide = the 360 dp
+design width, so the 360 × 800 previews are the real layout; Android 16
+means runtime notification permission and `setAuthenticationRequired`
+are available (no Android 12- fallback needed on this phone).
 
 These numbers turn the "assumed" budgets of TECH_ANALYSIS §6 into
 targets checked on a real device.
