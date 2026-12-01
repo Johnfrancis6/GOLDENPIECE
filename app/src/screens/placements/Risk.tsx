@@ -387,23 +387,35 @@ function Concentration(p: RiskProps & { r: Risk }) {
         {!b.length ? t('P8.conc.none', { s: c.threshold_pct }) : all ? t('P8.conc.all') : t('P8.conc.others')}
       </Txt>
       <FigureHelp help={help ? helpC : null} onClose={() => setHelp(false)} />
-      <Sheet open={open} size="tall" title={t('P8.th.title')} onClose={() => { setText(null); setErr(null); }}
-        footer={<Button label={t('TR.save')} onPress={() => void save()} loading={busy} block />}>
-        <Txt v="body" tone="secondary">{t('P8.th.text')}</Txt>
-        <View accessible accessibilityLabel={`${t('P8.th.title')}, ${text || '0'} %`} style={{ alignItems: 'center', marginTop: 16 }}>
-          <View style={{ flexDirection: 'row', alignItems: 'flex-end', gap: 4 }}>
-            <Txt spec={{ size: 40, lineHeight: 48, weight: 600, tabular: true }}>{text || '0'}</Txt>
-            <Txt spec={{ size: 22, lineHeight: 36, weight: 600 }} tone="secondary">%</Txt>
-          </View>
-          <Txt v="caption" tone={err ? undefined : 'secondary'} style={{ marginTop: 4, minHeight: 18 }}>
-            {err ?? t('P8.th.range', { a: THRESHOLD_MIN, b: THRESHOLD_MAX })}
-          </Txt>
-        </View>
-        <View style={{ marginTop: 12, marginBottom: 8 }}>
-          <Keypad variant="amount" onDigit={(d) => { setErr(null); setText((x) => typeThreshold(x ?? '', d)); }} onDelete={() => setText((x) => typeThreshold(x ?? '', 'del'))} onClear={() => setText('')} />
-        </View>
-      </Sheet>
+      <ThresholdSheet open={open} text={text ?? ''} err={err} busy={busy} onClose={() => { setText(null); setErr(null); }}
+        onSave={() => void save()} onType={(d) => { setErr(null); setText((x) => typeThreshold(x ?? '', d)); }} onClear={() => setText('')} />
     </View>
+  );
+}
+
+/** C9 threshold sheet with the C4 keypad (P8 Concentration, S7 Seuil de concentration). */
+export function ThresholdSheet({ open, text, err, busy, onClose, onSave, onType, onClear }: {
+  open: boolean; text: string; err: string | null; busy: boolean; onClose: () => void; onSave: () => void;
+  onType: (d: string) => void; onClear: () => void;
+}) {
+  const t = useT();
+  return (
+    <Sheet open={open} size="tall" title={t('P8.th.title')} onClose={onClose}
+      footer={<Button label={t('TR.save')} onPress={onSave} loading={busy} block />}>
+      <Txt v="body" tone="secondary">{t('P8.th.text')}</Txt>
+      <View accessible accessibilityLabel={`${t('P8.th.title')}, ${text || '0'} %`} style={{ alignItems: 'center', marginTop: 16 }}>
+        <View style={{ flexDirection: 'row', alignItems: 'flex-end', gap: 4 }}>
+          <Txt spec={{ size: 40, lineHeight: 48, weight: 600, tabular: true }}>{text || '0'}</Txt>
+          <Txt spec={{ size: 22, lineHeight: 36, weight: 600 }} tone="secondary">%</Txt>
+        </View>
+        <Txt v="caption" tone={err ? undefined : 'secondary'} style={{ marginTop: 4, minHeight: 18 }}>
+          {err ?? t('P8.th.range', { a: THRESHOLD_MIN, b: THRESHOLD_MAX })}
+        </Txt>
+      </View>
+      <View style={{ marginTop: 12, marginBottom: 8 }}>
+        <Keypad variant="amount" onDigit={onType} onDelete={() => onType('del')} onClear={onClear} />
+      </View>
+    </Sheet>
   );
 }
 

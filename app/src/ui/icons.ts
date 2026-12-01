@@ -80,6 +80,18 @@ import Phone from 'lucide-react-native/icons/phone';
 import Shield from 'lucide-react-native/icons/shield';
 import ChartNoAxesColumnIncreasing from 'lucide-react-native/icons/chart-no-axes-column-increasing';
 import MapPin from 'lucide-react-native/icons/map-pin';
+import Globe from 'lucide-react-native/icons/globe';
+import Coins from 'lucide-react-native/icons/coins';
+import SunMoon from 'lucide-react-native/icons/sun-moon';
+import Gauge from 'lucide-react-native/icons/gauge';
+import Timer from 'lucide-react-native/icons/timer';
+import Shapes from 'lucide-react-native/icons/shapes';
+import ClipboardList from 'lucide-react-native/icons/clipboard-list';
+import FileCheck from 'lucide-react-native/icons/file-check';
+import Play from 'lucide-react-native/icons/play';
+import Info from 'lucide-react-native/icons/info';
+import LogOut from 'lucide-react-native/icons/log-out';
+import HardDriveDownload from 'lucide-react-native/icons/hard-drive-download';
 
 export const ICONS = {
   'arrow-left': ArrowLeft,
@@ -159,6 +171,18 @@ export const ICONS = {
   'shield': Shield,
   'chart-no-axes-column-increasing': ChartNoAxesColumnIncreasing,
   'map-pin': MapPin,
+  'globe': Globe,
+  'coins': Coins,
+  'sun-moon': SunMoon,
+  'gauge': Gauge,
+  'timer': Timer,
+  'shapes': Shapes,
+  'clipboard-list': ClipboardList,
+  'file-check': FileCheck,
+  'play': Play,
+  'info': Info,
+  'log-out': LogOut,
+  'hard-drive-download': HardDriveDownload,
 } as const;
 
 export type IconName = keyof typeof ICONS;

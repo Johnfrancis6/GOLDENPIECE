@@ -239,5 +239,35 @@ if (want('b8.6')) {
   for (const [n, q] of S) await shot('alerts', n, q);
 }
 
+if (want('b8.7')) {
+  const S = [
+    ['b8.7-s7-dark', 'settings', 's=settings&scheme=dark'],
+    ['b8.7-s7-light', 'settings', 's=settings&scheme=light'],
+    ['b8.7-s7-en', 'settings', 's=settings&scheme=dark&lang=en'],
+    ['b8.7-s7-200', 'settings', 's=settings&scheme=dark&scale=2'],
+    ['b8.7-s7-demo-light', 'settings', 's=settings&v=demo&scheme=light'],
+    ['b8.7-s7-theme-sheet', 'settings', 's=settings&scheme=dark&open=theme'],
+    ['b8.7-s7-unlock-sheet-light', 'settings', 's=settings&v=weak&scheme=light&open=unlock'],
+    ['b8.7-s7-amounts-sheet', 'settings', 's=settings&scheme=dark&open=amounts'],
+    ['b8.7-s7-threshold-sheet', 'settings', 's=settings&scheme=light&open=threshold'],
+    ['b8.7-s7-consents-sheet', 'settings', 's=settings&scheme=dark&open=consents'],
+    ['b8.7-s7-signout-all-dialog', 'settings', 's=settings&scheme=dark&open=signOutAll'],
+    ['b8.7-s7-demo-reset-dialog', 'settings', 's=settings&v=demo&scheme=light&open=demoReset'],
+    ['b8.7-b23-dark', 'settings', 's=devices&scheme=dark'],
+    ['b8.7-b23-light', 'settings', 's=devices&scheme=light'],
+    ['b8.7-b23-en-200', 'settings', 's=devices&scheme=dark&lang=en&scale=2'],
+    ['b8.7-b23-alone', 'settings', 's=devices&v=alone&scheme=light'],
+    ['b8.7-b23-sheet', 'settings', 's=devices&scheme=dark&open=d2'],
+    ['b8.7-b23-sheet-self-light', 'settings', 's=devices&scheme=light&open=d1'],
+    ['b8.7-b23-failed', 'settings', 's=devices&v=failed&scheme=dark'],
+  ];
+  for (const [n, r, q] of S) await shot(r, n, q);
+  await shot('settings', 'b8.7-s7-lower-dark', 's=settings&scheme=dark', scrollTo(700));
+  await shot('settings', 'b8.7-s7-bottom-light', 's=settings&scheme=light', scrollTo(2000));
+  await shot('settings', 'b8.7-s7-muted-light', 's=settings&v=muted&scheme=light', scrollTo(600));
+  await shot('settings', 'b8.7-s7-demo-bottom-dark', 's=settings&v=demo&scheme=dark', scrollTo(2000));
+  await shot('settings', 'b8.7-s7-200-lower', 's=settings&scheme=dark&scale=2', scrollTo(1200));
+}
+
 await browser.close();
 if (errors.length) { console.error('page errors:\n' + errors.join('\n')); process.exit(1); }

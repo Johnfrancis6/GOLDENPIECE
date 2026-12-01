@@ -29,6 +29,8 @@ export default function HomeTab() {
     if (dest === 'sort') return router.push({ pathname: '/account/[id]', params: { id: 'all', filter: 'uncategorised' } });
     // B8.5: S6 — one alert opens it (B13 / B14 / budget / concentration), several open L1
     if (dest === 'alerts') return router.push('/alerts');
+    // B8.7: S7 Settings
+    if (dest === 'settings') return router.push('/settings');
     if (dest === 'alert' && id) {
       const top = d.home?.alerts.top;
       if (top && top.id === id) return openAlert({ id, kind: top.kind as AlertKind, band: top.band as AlertItem['band'], score: null, status: top.status });

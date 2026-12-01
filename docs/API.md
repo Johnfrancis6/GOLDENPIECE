@@ -169,7 +169,11 @@ Size ≈ 2.5 KB; `not_modified` most opens.
 | Call | Purpose |
 |---|---|
 | `api.update_settings(p_client_id, {ref_currency, language, country, timezone, hide_amounts_in_push, data_saver, lock_delay_s, notif_prefs{security, budgets, markets}, first_name})` | settings (built B6, §6) |
-| `api.list_devices()` / Edge `account-revoke-device({device_id})` | devices list, remote sign-out |
+| `api.list_devices(p_current)` → `{devices[{id, model, platform, last_active_at, first_seen_at, approx_city (null: no IP geolocation in the prototype), is_current}]}` (current first, then last activity; revoked hidden) | devices list (B23, **B8.7**) |
+| `api.revoke_device(p_device_id, p_current)` → `{ok, already}` | remote sign-out of one own device (**B8.7**, RPC instead of an Edge function): `revoked_at`, push token cleared, its auth session (`core.devices.auth_session_id`, from the JWT `session_id` at `register_device` / `device_status`) deleted, event `device_revoked`; other user's / unknown → `device.unknown` |
+| `api.revoke_other_devices(p_current)` → `{ok, revoked}` | "Se déconnecter partout" (**B8.7**): every other device revoked and every other auth session of the user deleted; event `sign_out_all`; 10/h |
+| `api.device_status(p_device_id)` → `{revoked, known}` | called by the app at start and on return to the foreground (**B8.7**): a revoked device goes to sign-in (O9); refreshes `last_seen_at` + session link |
+| `bootstrap.profile` + `created_at`, `concentration_threshold_pct` | S7 profile card and "Seuil de concentration" value (**B8.7**) |
 | `api.record_security_event({type, details})` | app-side events (whitelist: pin_failed, settings_changed, device_security_changed, sign_out) |
 | `api.register_push_token(p_device_id, p_token, p_enabled = true)` | push (**B8.6**): own, non-revoked device only (`device.unknown` / `device.other_user` / `device.revoked`); token 10-300 chars `[A-Za-z0-9_:[]-]` (`push.token`); a token lives on one device (re-registered elsewhere → cleared on the old one); `p_enabled=false` keeps the token with push off (Android permission denied); null token = off. Returns `{ok, push_enabled}` |
 | Edge `account-export()` → `{url, expires_at}` | data export (sensitive action) |

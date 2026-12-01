@@ -7,7 +7,7 @@
  * budget — never at launch), token registration, and taps / actions → routes.
  */
 import { useEffect, useRef } from 'react';
-import { Platform } from 'react-native';
+import { Linking, Platform } from 'react-native';
 import { router } from 'expo-router';
 import Constants from 'expo-constants';
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -203,4 +203,33 @@ export function useAskPushInContext(when: boolean) {
 export function askPushNow(app: { st: { mode?: string | null; deviceRegistered?: boolean }; api: { rpc: (n: string, a: Record<string, unknown>, r?: number) => Promise<unknown> } } | null) {
   if (!android || !app || app.st.mode !== 'account' || !app.st.deviceRegistered) return;
   void askPushPermission((n, a) => app.api.rpc(n, a, 0));
+}
+
+/** S7 Notifications (B8.7): channels the user turned off in Android settings (importance NONE),
+ *  or every channel when the app's notification permission is off. Web / demo: none. */
+export async function mutedChannels(): Promise<Set<string>> {
+  const out = new Set<string>();
+  if (!android) return out;
+  const perm = await Notifications.getPermissionsAsync().catch(() => null);
+  for (const c of CHANNELS) {
+    if (perm && !perm.granted && perm.canAskAgain === false) { out.add(c.id); continue; }
+    const ch = await Notifications.getNotificationChannelAsync(c.id).catch(() => null);
+    if (ch && ch.importance === AndroidImportance.NONE) out.add(c.id);
+  }
+  return out;
+}
+
+/** Opens the Android settings page of one channel (falls back to the app's settings). */
+export async function openChannelSettings(channel: string): Promise<void> {
+  if (android) {
+    try {
+      const pkg = Constants.expoConfig?.android?.package ?? 'com.goldenpiece.app';
+      await Linking.sendIntent('android.settings.CHANNEL_NOTIFICATION_SETTINGS', [
+        { key: 'android.provider.extra.APP_PACKAGE', value: pkg },
+        { key: 'android.provider.extra.CHANNEL_ID', value: channel },
+      ]);
+      return;
+    } catch { /* older Android: app settings */ }
+  }
+  await Linking.openSettings().catch(() => {});
 }

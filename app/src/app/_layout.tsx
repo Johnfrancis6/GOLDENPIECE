@@ -100,8 +100,12 @@ function useColdOpening(kind: string | undefined) {
   return { opening: st.opening, decided: st.decided, end };
 }
 
-function Shell({ scheme }: { scheme: Scheme }) {
+function Shell({ sys }: { sys: Scheme }) {
   const app = useAppMaybe();
+  // S7 Thème: the saved choice, else the system (the web preview ?scheme= wins)
+  const choice = app?.st.theme ?? 'system';
+  const scheme: Scheme = webQuery.scheme === 'light' || webQuery.scheme === 'dark' ? webQuery.scheme
+    : choice === 'system' ? sys : choice;
   const reduced = useReducedMotion();
   const theme = useMemo(() => makeTheme(scheme), [scheme]);
   const lang = webQuery.lang === 'en' || webQuery.lang === 'fr' ? webQuery.lang : app?.lang ?? 'fr';
@@ -145,7 +149,7 @@ export default function RootLayout() {
       <FontScaleContext.Provider value={scale}>
         <ReducedMotionProvider value={webQuery.reduced === '1' ? true : undefined}>
           <AppProvider>
-            <Shell scheme={scheme} />
+            <Shell sys={sys} />
           </AppProvider>
         </ReducedMotionProvider>
       </FontScaleContext.Provider>

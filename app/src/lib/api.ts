@@ -105,10 +105,13 @@ export type Bootstrap = {
     language: 'fr' | 'en'; country: string; timezone: string; ref_currency: string; risk_profile: number | null;
     first_name: string | null; hide_amounts_in_push: boolean; data_saver: boolean; lock_delay_s: number;
     is_demo: boolean; demo_persona: string | null;
+    notif_prefs?: { security?: boolean; budgets?: boolean; markets?: boolean };
+    created_at?: string; concentration_threshold_pct?: number | null;
   };
   min_version: { android?: string } | null;
   learning: { active: boolean; days: number; ops: number };
-  consents_current: { kind: string; granted: boolean; text_version: string }[];
+  consents_current: { kind: string; granted: boolean; text_version: string; at?: string }[];
+  devices_count?: number;
   questionnaire: Record<string, { version: number }>;
 };
 export type Home = {

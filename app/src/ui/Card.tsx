@@ -84,10 +84,10 @@ export function ListRow(p: ListRowProps) {
 }
 
 /** Rows of one list in one card with hairlines inset to the text start. */
-export function ListCard({ children, inset = 'leading', style }: { children: ReactNode; inset?: 'leading' | 'none'; style?: StyleProp<ViewStyle> }) {
+export function ListCard({ children, inset = 'leading', insetLeft, style }: { children: ReactNode; inset?: 'leading' | 'none'; insetLeft?: number; style?: StyleProp<ViewStyle> }) {
   const { c } = useTheme();
   const items = Children.toArray(children).filter(isValidElement);
-  const left = inset === 'leading' ? ROW.separator.insetWithLeading : ROW.separator.insetWithout;
+  const left = insetLeft ?? (inset === 'leading' ? ROW.separator.insetWithLeading : ROW.separator.insetWithout);
   return (
     <Card variant="list" style={style}>
       {items.map((child, i) => (

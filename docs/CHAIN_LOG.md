@@ -1727,3 +1727,51 @@ Checks: `npx jest` **221 passed + 1 live skipped** (+14 `push.test.ts`), `tsc`, 
 ### Next: B8.7 — Settings (S7) (same branch, plan unchanged)
 
 Start: `cd app && npm ci`; read `design/screens/s7-settings.md`, blocks B16 / B23, API.md §2.10. S7 "Notifications" rows: channel switches → `update_settings.notif_prefs`, "Montants visibles" → `hide_amounts_in_push`, Android-muted channel line ("Désactivé dans les réglages Android", open the settings) — channel state via `Notifications.getNotificationChannelAsync` (`state/push.ts`). B23 revoke must also clear the push token (server `account-revoke-device`).
+
+---
+
+## B8.7 — Settings (S7) + connected devices (B23) · 2026-12-01 · branch `build/b8-wealth-alerts-push`
+
+Started by the chain prompt (session B8.7). Supabase Management API **200**: one migration applied to `goldenpiece-dev` only.
+
+### Done
+
+| Step | Where | State |
+|---|---|---|
+| 1. **Server**: migration `20261209000100_settings_devices` — `core.devices.auth_session_id` (JWT `session_id`, set by `register_device` / `device_status`); `api.list_devices(p_current)`, `api.revoke_device(p_device_id, p_current)` (revoked, push token cleared, its auth session deleted, `device_revoked` event), `api.revoke_other_devices(p_current)` ("Se déconnecter partout": other devices + every other auth session, `sign_out_all`, 10/h), `api.device_status(p_device_id)`; `bootstrap.profile` + `created_at`, `concentration_threshold_pct`. pgTAP `settings_devices` **15/15** on dev; `app_sync` 30, `push` 16, `rls_core` 75, `schema_guard` 11, `api_skeleton` 22 still green | `supabase/migrations/`, `supabase/tests/settings_devices.test.sql`, API.md §2.10 | done |
+| 2. **S7 screen** (B16): profile card (C21 monogram from the e-mail, "Compte créé le …"; demo: persona + "Démo" tag + "Créer mon compte"), groups Général (Langue / Devise / Thème sheets, Économie de données) · Sécurité (Déverrouillage within what the phone offers, Verrouillage auto 1 / 5 / 15 min, Code de l'app, Appareils connectés count) · Notifications (Sécurité / Budgets / Marchés switches → `notif_prefs`; Android-muted channel → "Désactivé dans les réglages Android" + opens the channel settings; **Montants visibles** → §3 sheet → gate → `hide_amounts_in_push=false`) · Mes données (rules, budgets, threshold sheet shared with P8, questionnaire n/4, alert history, Accords sheet with AI / crash switches → `record_consents`) · Aide (tour, install, À propos sheet) · Compte (sign out everywhere → gate → C10 → `revoke_other_devices`; export / delete → gate → "Bientôt", see Next) or Démo (reset → C10 → Edge `account-demo-reset`, local transactions re-synced; leave). Title moves into the bar on scroll. Writes through the outbox (`update_settings {settings}`), local overrides until the next bootstrap | `app/src/screens/settings/SettingsScreen.tsx`, `app/src/state/settings.ts`, `app/src/app/settings/index.tsx`, `app/src/lib/settings.ts` | done |
+| 3. **B23 devices**: sub-page, 64 dp rows (model + "Cet appareil" tag / "Actif maintenant · Dakar", "Actif hier, 21:40", "Actif le 12 nov."), C9 sheet with 3 key-values + destructive confirm ("Me déconnecter ici" on this phone), gate → revoke → fade 220 + collapse 220 → toast; failure / offline toasts; alone footnote. A revoked phone learns it at start / return to foreground (`device_status`) → sign-in again (`relogin('revoked')`) | `app/src/screens/settings/DevicesScreen.tsx`, `app/src/app/settings/devices.tsx`, `app/src/state/app.tsx` | done |
+| 4. Wiring: Home profile circle → `/settings` (was `/soon`); Thème choice persisted (`AppState.theme`, root layout follows it); unlock change re-registers the device (server `unlock_method`); P8 threshold sheet extracted (`ThresholdSheet`), `ListCard.insetLeft` (B16 hairline 48 dp); 12 Lucide glyphs added | `app/src/app/_layout.tsx`, `app/src/lib/flow.ts`, `app/src/screens/placements/Risk.tsx`, `app/src/ui/` | done |
+| 5. Gallery `gallery/settings` + screenshots `docs/screens/b8/b8.7-*.png` (24, quantised): S7 dark / light / EN / 200 % (+ lower) / demo / lower / bottom / muted channel / demo bottom; sheets theme / unlock / amounts / threshold / consents; dialogs sign-out-all / demo reset; B23 dark / light / EN 200 % / alone / sheet / self sheet / failed. `node app/scripts/b8-screens.mjs … b8.7` | `app/src/app/gallery/settings.tsx`, `docs/screens/b8/` | done |
+
+Checks: `npx jest` **229 passed + 1 live skipped** (+8 `settings.test.ts`), `tsc`, `expo lint` clean.
+
+### Decisions [B8.7] (one line each, composed from validated pieces)
+
+- Remote sign-out is an RPC (`revoke_device`), not the Edge `account-revoke-device` of API.md: the database can end the auth session itself (`auth.sessions`), no service key needed.
+- `approx_city` is always null (no IP geolocation in the prototype); the row omits it, the sheet shows "Inconnu".
+- "Code de l'app" (change / create PIN) and "Installer l'app" (O16) open "Bientôt" for now (B8.8).
+- Switching the unlock to "Code de l'app" needs an existing app code (toast otherwise); a weak-face unlock keeps the plan's sensitive secret.
+- Currency change refreshes Home at once (server converts); language change saves both on the phone and the profile.
+- "Se déconnecter" (this phone) is a text button under the Compte group, with a C10 confirm (B16 lists only "partout"; this phone needed a way out).
+- Accords: service consent is shown without a switch (withdrawing it = deleting the account).
+- Migration edited after its first apply (bootstrap + `concentration_threshold_pct`): the function was re-applied on dev by query; the recorded statements of `20261209000100` are the earlier text (CI `db push` skips it; dev matches the file).
+
+### Blocked
+
+- Same as B8.6 (EAS project id, FCM V1 key, phone checks).
+
+### Defects open
+
+- Carried from B8.6 / B8.5 and earlier.
+
+### Plan refined (B8.7 was cut, per "Session sizing")
+
+| Part | Steps |
+|---|---|
+| **B8.8 Account data + PIN** | 1. Edge `account-export` (JSON of the user's rows, signed Storage URL 24 h, `export` event) + S7 "Exporter" → C10 → toast "Export prêt" + share. 2. Edge `account-delete` (typed "SUPPRIMER" page, destructive C1; deletes auth user → cascade) + S7 wiring. 3. "Code de l'app" change / create from S7 (C3 + C4, current code first). 4. Deno tests + pgTAP where SQL changes. |
+| **B8.9 Card OCR + close** | was B8.8: card OCR + bench, APK per ABI ≤ 30 MB (EAS if `EXPO_TOKEN`), B8 summary, PR ready, create **B10.1**. |
+
+### Next: B8.8 — Account data + PIN (same branch)
+
+Start: `cd app && npm ci`; read `design/blocks/b16-settings-list.md` §3, API.md §2.10 (`account-export`, `account-delete`), DATA_MODEL §5 (exports, deletion), the existing Edge pattern `supabase/functions/account-demo-reset/` (+ `_shared/deps.ts`), deploy via the `deploy-dev` workflow. S7 hooks: `onExport` / `onDelete` / `onPin` in `app/src/app/settings/index.tsx` (now `/soon`).
