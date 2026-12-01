@@ -1863,3 +1863,61 @@ Checks: `npx jest` **321 passed + 1 live skipped**, `tsc`, `expo lint` clean; AP
 ### Next: B8.10 — APK + close (same branch)
 
 Start: `cd app && npm ci`; check `EXPO_TOKEN` (GitHub secret; CI workflow or `eas whoami` here), `eas.json` (create a `preview` profile: APK, `android.buildType: apk`), ABI split for "APK per ABI ≤ 30 MB". New native deps since B8.6: expo-camera, expo-text-extractor, expo-file-system, expo-screen-capture. Then the B8 summary, mark the B8 PR ready, create **B10.1**.
+
+---
+
+## B8.10 — APK per ABI + EAS project + B8 close · 2026-12-01 · branch `build/b8-wealth-alerts-push`
+
+Started by the chain prompt (session B8.10). No Supabase change.
+
+### Done
+
+| Step | Where | State |
+|---|---|---|
+| 1. **EAS project**: workflow `eas-init` (push on `build/**` when it or `app/app.json` changes) runs `eas-cli@27.11.0 init --non-interactive --force` with the `EXPO_TOKEN` secret → created **`@kissou/goldenpiece`**; id `0a649917-07f7-4575-87f0-bf73b224199f` and `owner: kissou` committed in `app/app.json` (public values). Clears the B8.6 "no EAS project id" block: the app can now ask Expo for a push token | `.github/workflows/eas-init.yml`, `app/app.json` | done |
+| 2. **FCM config hook**: `app/app.config.js` sets `android.googleServicesFile` only when CI provides one; the `android` job writes it from the GitHub secret **`GOOGLE_SERVICES_JSON`** if set (never committed; `.gitignore` already lists it). Without it the APK builds as before and the push token request fails softly | `app/app.config.js`, `.github/workflows/android.yml` | done (secret missing → blocked below) |
+| 3. **APK per ABI**: `android` job is a matrix arm64-v8a / armeabi-v7a, one artifact each (`goldenpiece-apk-arm64`, `-armv7`), size written in the job summary, **fails above 30 MB**, prints the largest entries. First run 49.0 / 37.9 MB (native libs stored uncompressed) → `expo-build-properties` `android.useLegacyPackaging: true` → **26.3 MB arm64 / 24.3 MB armv7** ✔ | `.github/workflows/android.yml`, `app/app.json`, `app/package.json`, `docs/MEASUREMENTS.md` | done |
+
+Checks: `npx jest` 321 passed + 1 live skipped, `expo lint` clean, `ci` / `eas-init` / `android` green on 584721a.
+
+### Measured (2026-12-01, CI)
+
+- APK arm64-v8a **27 573 076 B (26.3 MB)**, armeabi-v7a **25 441 660 B (24.3 MB)** (≤ 30 MB ✔). Breakdown in `docs/MEASUREMENTS.md` (new file; B10 completes it).
+
+### Decisions [B8.10] (one line each)
+
+- APKs come from the existing GitHub `android` workflow (prebuild + Gradle), not EAS Build: no EAS build quota used, same pipeline B10 extends; EAS is used only for the project id (push tokens) and later OTA.
+- Size fix = compressed native libraries (`useLegacyPackaging`): smaller download, slightly larger installed size and the libs are extracted at install (no measurable start cost expected; B10 checks cold start on the Tecno).
+- R8 minify / resource shrinking **not** enabled: it can break reflection-based modules and no phone is in the chain to check; listed as B10 headroom.
+- `eas-init` stays in the repo: once the id is in `app.json` it only re-checks the link.
+
+### Blocked
+
+- **Push on a real phone** needs Franco: (1) GitHub secret `GOOGLE_SERVICES_JSON` = content of his `google-services.json` (Firebase app `com.goldenpiece.app`); (2) FCM V1 service-account key uploaded on expo.dev → project `@kissou/goldenpiece` → Credentials → Android → FCM V1. Asked in French at the end of this part.
+- OCR device bench, phone checks of B8.2-B8.9: need the APK on the Tecno (DEVICE_TEST); the APK is now an artifact of each `android` run.
+
+### Defects open
+
+- `expo-camera` pulls ML Kit barcode (`libbarhopper_v3` + models ≈ 3 MB) although `barcodeScannerEnabled: false`; B10 may exclude it in Gradle if size headroom is needed.
+- JS bundle 5.9 MB compressed: B10 performance pass (unused imports, gallery / bench routes in release).
+- Carried from B8.9 and earlier.
+
+---
+
+## B8 summary — Wealth, risk, performance, alerts, push, card OCR · 2026-11-30 → 2026-12-01
+
+Parts B8.1-B8.10 on branch `build/b8-wealth-alerts-push`, PR #14 (marked ready by B8.10).
+
+| BUILD_PLAN "Done" | Result |
+|---|---|
+| event → push sent ≤ 5 s p95 over 50 injected events | ✔ p95 1.8-2.8 s (B8.6, dev, event → Expo answered); Expo → phone not measured (no phone) |
+| OCR bench results recorded | Parser ✔ 81 synthetic OCR outputs, 100 %, no false PAN (B8.9, `docs/OCR_BENCH.md`); device bench **blocked** (Tecno + Franco's cards) |
+| APK per ABI ≤ 30 MB | ✔ 26.3 MB arm64 / 24.3 MB armv7 (B8.10) |
+
+Built: Portefeuille P1 (hero, G4 donut, B10 groups), P6 asset detail (G1 / G6 candles) + P3 add trade, P4 real estate + P5 debts, P8 Risque + P9 Performance (custom period), S6 alerts centre + B13 / B14 / B15, push (data-only, channels, actions, latency), S7 Settings + B23 devices, export / delete account + app code, card OCR O13a-f + bench, APK per ABI + EAS project. Migrations applied to `goldenpiece-dev` only, each with pgTAP.
+
+Open for B10 / Franco: phone checks listed in each part (DEVICE_TEST), push secrets above, OCR device bench, carried defects of B8.1-B8.10.
+
+### Next: B10.1 — new branch `build/b10-hardening-release` from `build/b8-wealth-alerts-push`
+
+B10.1 writes "Plan by block and step — B10" (BUILD_PLAN B10 scope: performance pass on the Tecno, TalkBack + Accessibility Scanner, Maestro flows, legal texts FR/EN, APK pipeline + Firebase App Distribution, OTA channel, UptimeRobot, promote to demo, demo personas reset, client test script) then builds its first part. Start: `cd app && npm ci`; read BUILD_PLAN §2 B10, `docs/MEASUREMENTS.md`, `docs/DEVICE_TEST.md`, the open defects of B6-B8 in this file; the `android` workflow already produces both APKs (B10 adds the upload keystore, AAB, App Distribution). Open a draft PR for B10.
