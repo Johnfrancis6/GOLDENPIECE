@@ -19,6 +19,7 @@ import { ROUTE } from '../lib/flow';
 import { Splash } from '../screens/Splash';
 import { AppOpening } from '../screens/opening/AppOpening';
 import { OpeningContext, type Opening } from '../state/opening';
+import { usePush } from '../state/push';
 
 SplashScreen.preventAutoHideAsync().catch(() => {});
 
@@ -57,6 +58,18 @@ function PhaseGate() {
     // onboarding: only redirect when outside the flow (resume, after lock/wipe)
     if (top !== 'onboarding' && step) router.replace(ROUTE[step] as never);
   }, [nav?.key, phase, step, top]);
+  return null;
+}
+
+/** Push (design N): channels, token, taps → routes once the app is ready (account mode only). */
+function PushBridge() {
+  const app = useAppMaybe();
+  usePush({
+    lang: app?.lang ?? 'fr',
+    ready: app?.phase.kind === 'ready',
+    account: app?.st.mode === 'account' && !!app?.st.deviceRegistered,
+    rpc: (name, args) => (app ? app.api.rpc(name, args, 0) : Promise.reject(new Error('no app'))),
+  });
   return null;
 }
 
@@ -111,6 +124,7 @@ function Shell({ scheme }: { scheme: Scheme }) {
               <Stack.Screen name="tour" options={{ animation: 'fade' }} />
             </Stack>
             <PhaseGate />
+            <PushBridge />
             {opening ? <AppOpening opening={opening} reduced={reduced} onDone={end} /> : null}
           </OpeningContext.Provider>
         ) : <Splash />}

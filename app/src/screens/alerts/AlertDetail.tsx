@@ -55,6 +55,8 @@ function KV({ k, v }: { k: string; v: string }) {
 export type IsItYouProps = {
   a: Alert; hidden: boolean; tz: string; deviceId: string | null; pending: boolean; busy: 'me' | 'not_me' | null;
   gate: 'none' | 'system' | 'pin'; offline: boolean;
+  /** design N §5: opened from the notification's Oui / Non — that button highlighted, the other dimmed */
+  preselect?: 'me' | 'not_me' | null;
   onBack: () => void; onYes: () => void; onNo: () => void; onWhy: () => void;
 };
 
@@ -75,8 +77,12 @@ export function IsItYou(p: IsItYouProps) {
         <Icon name={p.gate === 'pin' ? 'lock-keyhole' : 'fingerprint'} size={16} color={c.text.secondary} />
         <Txt spec={IY.buttons.hint} tone="secondary">{p.gate === 'pin' ? t('B13.hintCode') : t('B13.hint')}</Txt>
       </View>
-      <Button label={t('B13.yes')} onPress={p.onYes} loading={p.busy === 'me'} disabled={!!p.busy} />
-      <Button variant="secondary" label={t('B13.no')} onPress={p.onNo} loading={p.busy === 'not_me'} disabled={!!p.busy} />
+      <View style={{ opacity: p.preselect === 'not_me' ? 0.4 : 1 }}>
+        <Button variant={p.preselect === 'not_me' ? 'secondary' : 'primary'} label={t('B13.yes')} onPress={p.onYes} loading={p.busy === 'me'} disabled={!!p.busy} />
+      </View>
+      <View style={{ opacity: p.preselect === 'me' ? 0.4 : 1 }}>
+        <Button variant={p.preselect === 'not_me' ? 'primary' : 'secondary'} label={t('B13.no')} onPress={p.onNo} loading={p.busy === 'not_me'} disabled={!!p.busy} />
+      </View>
     </>
   ) : <Button variant="secondary" label={t('B13.close')} onPress={p.onBack} />;
   return (

@@ -6,7 +6,7 @@
  * Oui → toast + back; Non → B14 replaces B13. Offline → queued toast.
  * B14 polls every 30 s while open (Realtime first). "Pourquoi ?" → B15.
  */
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Linking, View } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useApp } from '../../state/app';
@@ -24,7 +24,8 @@ import { BankNotified, IsItYou } from '../../screens/alerts/AlertDetail';
 import { WhySheet } from '../../screens/alerts/WhySheet';
 
 export default function AlertRoute() {
-  const { id } = useLocalSearchParams<{ id: string }>();
+  const { id, answer: pre, call } = useLocalSearchParams<{ id: string; answer?: 'me' | 'not_me'; call?: string }>();
+  const preselect = pre === 'me' || pre === 'not_me' ? pre : null;
   const { st, amountsHidden } = useApp();
   const d = useSharedData();
   const t = useT();
@@ -73,6 +74,23 @@ export default function AlertRoute() {
     void det.reload();
   };
 
+  // design N §5: Oui / Non from the notification → B13 with that answer pre-selected and one
+  // confirm step (the gate prompt), started once the alert is loaded and still unanswered.
+  const autoDone = useRef(false);
+  useEffect(() => {
+    if (!a || autoDone.current || !preselect) return;
+    autoDone.current = true;
+    if (detailScreen(a) === 'b13' && a.status === 'awaiting_user' && !a.answered && !pending.has(a.id)) setTimeout(() => void respond(preselect), 0);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [a, preselect]);
+  // "Appeler ma banque" from the notification: dial when the bank has a phone (B14 shows otherwise)
+  const callDone = useRef(false);
+  useEffect(() => {
+    if (!a || callDone.current || call !== '1') return;
+    callDone.current = true;
+    if (a.bank?.phone) void Linking.openURL(`tel:${a.bank.phone}`).catch(() => {});
+  }, [a, call]);
+
   if (!a) {
     return (
       <View style={{ flex: 1, backgroundColor: c.bg, paddingTop: insets.top }}>
@@ -88,7 +106,7 @@ export default function AlertRoute() {
   return (
     <>
       {screen === 'b13' ? (
-        <IsItYou a={a} hidden={amountsHidden} tz={tz} deviceId={dev} pending={pending.has(a.id)} busy={busy} gate={gate.kind} offline={offline}
+        <IsItYou a={a} hidden={amountsHidden} tz={tz} deviceId={dev} pending={pending.has(a.id)} busy={busy} gate={gate.kind} offline={offline} preselect={preselect}
           onBack={back} onYes={() => void respond('me')} onNo={() => void respond('not_me')} onWhy={() => setWhy(true)} />
       ) : (
         <BankNotified a={a} hidden={amountsHidden} tz={tz} offline={offline} fetchedAt={det.fetchedAt}

@@ -44,6 +44,15 @@
           }
         }
       ],
+      [
+        "expo-notifications",
+        {
+          "icon": "./assets/notification-icon.png",
+          "color": "#FF7A2F",
+          "defaultChannel": "security",
+          "enableBackgroundRemoteNotifications": true
+        }
+      ],
       "expo-localization",
       "@sentry/react-native"
     ],

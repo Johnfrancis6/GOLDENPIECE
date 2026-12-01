@@ -7,6 +7,7 @@ import { countryByIso } from '../../lib/countries';
 import { HomeScreen, type HomeDest } from '../../screens/home/HomeScreen';
 import { useTabScrollRef } from '../../ui/TabBar';
 import { openAlert } from '../../screens/alerts/nav';
+import { useAskPushInContext } from '../../state/push';
 import type { AlertItem, AlertKind } from '../../lib/alerts';
 
 export default function HomeTab() {
@@ -14,6 +15,7 @@ export default function HomeTab() {
   const d = useData();
   const t = useT();
   const ref = useTabScrollRef('home');
+  useAskPushInContext((d.home?.alerts.open_count ?? 0) > 0); // S1 O12: first alert
   const persona = st.persona ? t(`persona.${st.persona}.name` as StringKey) : null;
   const firstName = d.boot?.profile.first_name ?? persona;
   const tz = d.boot?.profile.timezone ?? countryByIso(st.country)?.tz ?? 'Africa/Dakar';
