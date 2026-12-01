@@ -334,12 +334,12 @@ function Groups(p: PortfolioProps & { pf: Portfolio }) {
       ) : null}
       {re.length ? (
         <Group icon="house" title={t('B10.realEstate')} subtotal={amt(pf.totals.real_estate_ref)}>
-          {re.map((x) => <RealEstateRow key={x.id} x={x} cur={cur} hidden={p.hidden} now={p.now} tz={p.tz} onPress={() => p.onRealEstate(x)} />)}
+          {re.map((x) => <RealEstateRow key={x.id} x={x} cur={cur} hidden={p.hidden} now={p.now} tz={p.tz} pending={!!p.pendingTrades?.has(x.id)} onPress={() => p.onRealEstate(x)} />)}
         </Group>
       ) : null}
       {debts.length ? (
         <Group icon="hand-coins" title={t('B10.debts')} subtotal={amt(pf.totals.debts_ref, true)}>
-          {debts.map((x) => <DebtRow key={x.id} x={x} cur={cur} hidden={p.hidden} onPress={() => p.onDebt(x)} />)}
+          {debts.map((x) => <DebtRow key={x.id} x={x} cur={cur} hidden={p.hidden} pending={!!p.pendingTrades?.has(x.id)} onPress={() => p.onDebt(x)} />)}
         </Group>
       ) : null}
     </View>
@@ -416,7 +416,7 @@ export function ChangeTag({ pct }: { pct: number }) {
   );
 }
 
-function WarningTag({ label }: { label: string }) {
+export function WarningTag({ label }: { label: string }) {
   const { scheme } = useTheme();
   const k = HR.warningTag[scheme];
   return (
@@ -441,24 +441,26 @@ function PositionRow({ x, cur, hidden, now, tz, pending, onPress }: { x: Positio
   return <HoldingRow title={x.name} sub={sub} value={value} under={under} a11y={a11y} onPress={onPress} />;
 }
 
-function RealEstateRow({ x, cur, hidden, now, tz, onPress }: { x: RealEstate; cur: string; hidden: boolean; now: number; tz: string; onPress: () => void }) {
+function RealEstateRow({ x, cur, hidden, now, tz, pending, onPress }: { x: RealEstate; cur: string; hidden: boolean; now: number; tz: string; pending?: boolean; onPress: () => void }) {
   const t = useT();
   const stale = reStale(x, now);
   const sub = x.valued_on ? t('B10.valuedOn', { date: formatDate(new Date(x.valued_on + 'T12:00:00Z'), tz, t.lang, true) }) : '';
   const value = formatAmount(x.value_ref ?? 0, cur, t.lang, { row: true, hidden });
-  const a11y = [x.name, sub, hidden ? t('a11y.hidden') : value, stale ? t('B10.stale') : ''].filter(Boolean).join(', ');
-  return <HoldingRow title={x.name} sub={sub} value={value} under={stale ? <WarningTag label={t('B10.stale')} /> : null} a11y={a11y} onPress={onPress} />;
+  const a11y = [x.name, sub, hidden ? t('a11y.hidden') : value, pending ? t('TR.pending') : stale ? t('B10.stale') : ''].filter(Boolean).join(', ');
+  const under = pending ? <Tag label={t('TR.pending')} icon="clock" /> : stale ? <WarningTag label={t('B10.stale')} /> : null;
+  return <HoldingRow title={x.name} sub={sub} value={value} under={under} a11y={a11y} onPress={onPress} />;
 }
 
-function DebtRow({ x, cur, hidden, onPress }: { x: Debt; cur: string; hidden: boolean; onPress: () => void }) {
+function DebtRow({ x, cur, hidden, pending, onPress }: { x: Debt; cur: string; hidden: boolean; pending?: boolean; onPress: () => void }) {
   const t = useT();
   const rate = x.rate_bp === null ? null : rateText(x.rate_bp, t.lang);
   const sub = [x.lender, rate].filter(Boolean).join(' · ');
   const value = formatAmount(-x.balance_ref, cur, t.lang, { row: true, hidden });
   const mp = x.monthly_payment ? t('B10.perMonth', { amount: formatAmount(x.monthly_payment.m, x.monthly_payment.c, t.lang, { row: true, hidden }) }) : null;
   const a11y = [x.name, x.lender ?? '', rate ? t('B10.a11y.rate', { r: rate }) : '',
-    hidden ? t('a11y.hidden') : t('B10.a11y.left', { amount: formatAmount(x.balance_ref, cur, t.lang) }), mp ?? ''].filter(Boolean).join(', ');
-  return <HoldingRow title={x.name} sub={sub} value={value} under={mp ? <Txt v="caption" tone="secondary">{mp}</Txt> : null} a11y={a11y} onPress={onPress} />;
+    hidden ? t('a11y.hidden') : t('B10.a11y.left', { amount: formatAmount(x.balance_ref, cur, t.lang) }), mp ?? '', pending ? t('TR.pending') : ''].filter(Boolean).join(', ');
+  const under = pending ? <Tag label={t('TR.pending')} icon="clock" /> : mp ? <Txt v="caption" tone="secondary">{mp}</Txt> : null;
+  return <HoldingRow title={x.name} sub={sub} value={value} under={under} a11y={a11y} onPress={onPress} />;
 }
 
 // ── loading ────────────────────────────────────────────────────────────────

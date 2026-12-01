@@ -10,6 +10,7 @@ import { useSharedData } from './data';
 import { NetworkError } from '../lib/sync';
 import type { Portfolio } from '../lib/portfolio';
 import type { Freshness } from '../lib/home';
+import { P1_RPCS, outboxRowKey } from '../lib/holdings';
 
 export const MIN_GAP_MS = 60_000;
 let lastFetch = 0;
@@ -55,27 +56,30 @@ export function usePortfolio(active: boolean) {
     return () => clearTimeout(id);
   }, [active, ready, load]);
 
-  // P3 trades in the outbox (B8.2): queued → "En attente" on the row; refused → C8 banner; applied → reload
-  const [outbox, setOutbox] = useState<{ pending: Set<string>; rejected: string | null }>({ pending: new Set(), rejected: null });
+  // P1 items in the outbox (P3 trades B8.2, P4 real estate / P5 debts B8.3): queued → "En attente" on the row
+  // (key = instrument id, property id or debt id); refused → C8 banner opening its form; applied → reload
+  const [outbox, setOutbox] = useState<{ pending: Set<string>; rejected: { client_id: string; rpc: string; key: string | null } | null }>({ pending: new Set(), rejected: null });
   const readOutbox = useCallback(async () => {
     if (!engine) return;
-    const items = (await engine.pending().catch(() => [])).filter((x) => x.rpc === 'add_trade');
-    const pending = new Set(items.filter((x) => x.state === 'queued').map((x) => String((JSON.parse(x.args) as { instrument_id?: string }).instrument_id)));
-    setOutbox({ pending, rejected: items.find((x) => x.state === 'rejected')?.client_id ?? null });
+    const items = (await engine.pending().catch(() => [])).filter((x) => (P1_RPCS as readonly string[]).includes(x.rpc));
+    const key = (x: { rpc: string; args: string }) => { try { return outboxRowKey(x.rpc, JSON.parse(x.args) as Record<string, unknown>); } catch { return null; } };
+    const pending = new Set(items.filter((x) => x.state === 'queued').map(key).filter((k): k is string => !!k));
+    const r = items.find((x) => x.state === 'rejected');
+    setOutbox({ pending, rejected: r ? { client_id: r.client_id, rpc: r.rpc, key: key(r) } : null });
   }, [engine]);
   useEffect(() => {
     if (!engine || !active) return;
     const first = setTimeout(() => { void readOutbox(); }, 0);
     const off = engine.onReplay((e) => {
-      if (e.rpc !== 'add_trade') return;
+      if (!(P1_RPCS as readonly string[]).includes(e.rpc)) return;
       void readOutbox();
-      if (e.kind === 'applied') void load(true);
+      if (e.kind !== 'rejected') void load(true);
     });
     return () => { clearTimeout(first); off(); };
   }, [engine, active, readOutbox, load]);
 
   return {
     data, fetchedAt, state, loading: !loaded && !data, reload: () => { void readOutbox(); return load(true); },
-    pendingTrades: outbox.pending, rejectedTrade: outbox.rejected, readOutbox,
+    pendingRows: outbox.pending, rejected: outbox.rejected, readOutbox,
   };
 }

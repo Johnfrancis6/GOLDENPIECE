@@ -98,5 +98,32 @@ if (want('b8.2')) {
   await shot('portfolio', 'b8.2-p1-pending-rows-dark', 'v=portfolio&scheme=dark&trade=pending', scrollTo(760));
 }
 
+if (want('b8.3')) {
+  const S = [
+    ['b8.3-p4-new-dark', 'realestate', 'v=new&scheme=dark'],
+    ['b8.3-p4-filled-light', 'realestate', 'v=filled&scheme=light'],
+    ['b8.3-p4-en', 'realestate', 'v=filled&scheme=dark&lang=en'],
+    ['b8.3-p4-new-200', 'realestate', 'v=filled&scheme=dark&scale=2'],
+    ['b8.3-p4-errors-light', 'realestate', 'v=errors&scheme=light'],
+    ['b8.3-p4-edit-dark', 'realestate', 'v=edit&scheme=dark'],
+    ['b8.3-p4-edit-stale-light', 'realestate', 'v=stale&scheme=light'],
+    ['b8.3-p4-rejected-dark', 'realestate', 'v=rejected&scheme=dark'],
+    ['b8.3-p4-country-dark', 'realestate', 'v=country&scheme=dark'],
+    ['b8.3-p4-date-light', 'realestate', 'v=date&scheme=light'],
+    ['b8.3-p5-new-dark', 'debt', 'v=new&scheme=dark'],
+    ['b8.3-p5-edit-light', 'debt', 'v=edit&scheme=light'],
+    ['b8.3-p5-edit-dark', 'debt', 'v=edit&scheme=dark'],
+    ['b8.3-p5-en', 'debt', 'v=edit&scheme=light&lang=en'],
+    ['b8.3-p5-200', 'debt', 'v=edit&scheme=dark&scale=2'],
+    ['b8.3-p5-errors-dark', 'debt', 'v=errors&scheme=dark'],
+    ['b8.3-p5-end-date-light', 'debt', 'v=end&scheme=light'],
+    ['b8.3-p5-conflict-dark', 'debt', 'v=rejected&scheme=dark'],
+  ];
+  for (const [n, r, q] of S) await shot(r, n, q);
+  await shot('realestate', 'b8.3-p4-new-200-lower', 'v=filled&scheme=dark&scale=2', scrollTo(900));
+  await shot('portfolio', 'b8.3-s4-add-sheet-dark', 'v=portfolio&scheme=dark', async () => { await page.getByRole('button', { name: 'Ajouter', exact: true }).click(); });
+  await shot('portfolio', 'b8.3-p1-pending-holdings-light', 'v=portfolio&scheme=light&trade=pendingHoldings', scrollTo(1100));
+}
+
 await browser.close();
 if (errors.length) { console.error('page errors:\n' + errors.join('\n')); process.exit(1); }

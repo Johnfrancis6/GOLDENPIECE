@@ -11,10 +11,13 @@ export type Position = {
   freshness: 'delayed' | 'monthly' | 'manual' | 'daily' | 'peg'; value: Money; value_ref: number;
   unrealised: Money; unrealised_pct: number | null; realised: Money; proxy_of: string | null;
 };
-export type RealEstate = { id: string; name: string; country: string | null; currency: string; value_ref: number | null; valued_on: string | null; stale: boolean; row_version: number };
+export type RealEstate = {
+  id: string; name: string; country: string | null; currency: string; value?: Money | null; value_ref: number | null; valued_on: string | null; stale: boolean; row_version: number;
+};
 export type Debt = {
   id: string; name: string; lender: string | null; currency: string; balance_ref: number; rate_bp: number | null;
   monthly_payment: { m: number; c: string } | null; row_version: number;
+  balance?: Money; principal?: Money; start_date?: string | null; end_date?: string | null;
 };
 export type AllocItem = { key: string; value_ref: number; share: number };
 export type Grouping = 'class' | 'currency' | 'country';

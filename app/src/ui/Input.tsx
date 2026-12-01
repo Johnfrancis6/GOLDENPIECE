@@ -1,5 +1,5 @@
 /** C2 Input field (components/input-pin-keypad.md §1). */
-import { useContext, useState, type ComponentRef, type Ref } from 'react';
+import { useContext, useState, type ComponentRef, type ReactNode, type Ref } from 'react';
 import { Pressable, TextInput, View, type TextInputProps } from 'react-native';
 import { T, font, useTheme } from '../theme';
 import { useT } from '../i18n';
@@ -21,9 +21,11 @@ export type InputProps = Omit<TextInputProps, 'style'> & {
   /** Inside a C9 sheet (fill #181818 = the field's own fill in dark): the field takes surface3 (B7.2). */
   onSheet?: boolean;
   ref?: Ref<ComponentRef<typeof TextInput>>;
+  /** inside the field row, after the text (e.g. a currency suffix) */
+  trailing?: ReactNode;
 };
 
-export function Input({ label, help, error, leadingIcon, password, strength, strengthLabel, variant = 'field', disabled, onSheet, onFocus, onBlur, value, onChangeText, ref, ...rest }: InputProps) {
+export function Input({ label, help, error, leadingIcon, password, strength, strengthLabel, variant = 'field', disabled, onSheet, onFocus, onBlur, value, onChangeText, ref, trailing, ...rest }: InputProps) {
   const { c, scheme } = useTheme();
   const tk = useTk();
   const t = useT();
@@ -60,6 +62,7 @@ export function Input({ label, help, error, leadingIcon, password, strength, str
           style={{ flex: 1, minWidth: 0, fontFamily: font(400), fontSize: T.typography.scale.body.size * devScale, color: c.text.primary, paddingVertical: 12, outlineStyle: 'none' } as object}
           {...rest}
         />
+        {trailing}
         {search && value ? (
           <Pressable accessibilityRole="button" accessibilityLabel={t('clear')} onPress={() => onChangeText?.('')}
             style={{ width: IN.trailingTarget, height: IN.trailingTarget, alignItems: 'center', justifyContent: 'center' }}>

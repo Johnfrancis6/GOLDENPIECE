@@ -1,7 +1,7 @@
 /**
  * Dev gallery for S4 P1 Portefeuille (B8.1): fictitious portfolio matching the
  * validated B10 / B11 previews, 360 × 800 shots.
- * Query: v=portfolio|loading|failed|empty|nodebt|hidden|selected + offline=1 + trade=pending|rejected (B8.2) + GalleryFrame overrides.
+ * Query: v=portfolio|loading|failed|empty|nodebt|hidden|selected + offline=1 + trade=pending|rejected (B8.2)|pendingHoldings (B8.3: one property, one debt queued) + GalleryFrame overrides.
  */
 import { useState } from 'react';
 import { useGalleryParams } from '../../dev/GalleryFrame';
@@ -35,7 +35,8 @@ export default function PortfolioGallery() {
       state={q.offline === '1' ? 'offline' : 'fresh'} fetchedAt={NOW - 2 * 60_000} tz="Africa/Abidjan"
       now={NOW} hidden={v === 'hidden'}
       onEye={noop} onRetry={noop} onAdd={noop} onQuote={noop}
-      pendingTrades={q.trade === 'pending' ? new Set(['SPY', ...(variant(v)?.positions.map((x) => x.instrument_id).slice(0, 1) ?? [])]) : undefined}
+      pendingTrades={q.trade === 'pending' ? new Set(['SPY', ...(variant(v)?.positions.map((x) => x.instrument_id).slice(0, 1) ?? [])])
+        : q.trade === 'pendingHoldings' ? new Set(['00000000-0000-4000-b810-0000000000e1', '00000000-0000-4000-b810-0000000000d2']) : undefined}
       onRejectedTrade={q.trade === 'rejected' ? noop : undefined} />
   );
 }

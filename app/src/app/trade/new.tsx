@@ -12,13 +12,12 @@ import { useApp } from '../../state/app';
 import { useData } from '../../state/data';
 import { useT } from '../../i18n';
 import { useToast } from '../../ui';
+import { enqueueAndWait } from '../../state/outboxSave';
 import { countryByIso } from '../../lib/countries';
 import { uuidv7 } from '../../lib/uuid';
 import type { Portfolio } from '../../lib/portfolio';
 import { isoDay, tradeArgs, type Instrument, type Side, type TradeInput } from '../../lib/trade';
 import { TradeForm, type TradeFormProps } from '../../screens/placements/TradeForm';
-
-const WAIT_MS = 1000;
 
 export default function TradeRoute() {
   const q = useLocalSearchParams<{ instrument?: string; side?: string; retry?: string }>();
@@ -82,16 +81,7 @@ export default function TradeRoute() {
     setSaving(true);
     try {
       if (q.retry) await engine.discard(q.retry);
-      const cid = await engine.enqueue('add_trade', tradeArgs(uuidv7(), x));
-      // wait ≤ 1 s for the server's answer on this item (B18 §2 "saving online")
-      const answer = await new Promise<{ kind: 'applied' | 'rejected' | 'conflict'; reason?: string } | null>((resolve) => {
-        const off = engine.onReplay((e) => {
-          if (e.client_id !== cid) return;
-          off(); resolve(e.kind === 'rejected' ? { kind: 'rejected', reason: e.reason_key } : { kind: e.kind });
-        });
-        setTimeout(() => { off(); resolve(null); }, WAIT_MS);
-        void engine.replay().catch(() => {});
-      });
+      const { cid, answer } = await enqueueAndWait(engine, 'add_trade', tradeArgs(uuidv7(), x));
       if (answer?.kind === 'rejected') {
         await engine.discard(cid);
         setReason(answer.reason ?? 'mutations.rejected');

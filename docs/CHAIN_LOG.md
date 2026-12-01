@@ -1526,3 +1526,48 @@ Checks: `npx jest` **175 passed + 1 live skipped** (+11 `asset.test.ts`: candles
 Start: `cd app && npm ci`; read `design/blocks/b18-form.md` (P4 / P5 fields), S4 §3 P4 / P5, B10 §4 rows, API.md §2.4 (`upsert_debt` exists; build `upsert_real_estate`, `add_valuation` + `apply_mutations` routes in a migration via `python3 scripts/sb_api.py migrate`, pgTAP like `supabase/tests/add_trade.test.sql`). Reuse `PickField` / `DecimalField` / `DateSheet` patterns of `app/src/screens/placements/TradeForm.tsx` (export them if shared), the outbox flow of `app/src/app/trade/new.tsx`. P1 rows call `onRealEstate` / `onDebt` (now `/soon`) and the S4 `+` sheet calls `add('realEstate' | 'debt')` in `app/src/app/(tabs)/placements.tsx`.
 
 **Chain depth limit reached** (B8.2): `create_session` refused ("lineage depth 8"). Franco starts **B8.3** by hand (new session on this repository, branch `build/b8-wealth-alerts-push`, prompt: "Read docs/AUTORUN_BACKEND.md on branch build/b8-wealth-alerts-push and follow it exactly: you are session B8.3."); that resets the count.
+
+---
+
+## B8.3 — Real estate (P4) + debts (P5) · 2026-12-01 · branch `build/b8-wealth-alerts-push`
+
+Started by hand by Franco (chain depth reset after B8.2). Supabase Management API **200**: one migration applied to `goldenpiece-dev` only.
+
+### Done
+
+| Step | Where | State |
+|---|---|---|
+| 1. **Server**: migration `20261206000100_real_estate_routes` — `api.upsert_real_estate` (create needs the first valuation, stored in the same transaction; edit name / country with `base_version` → `conflict`; currency fixed once created → `rejected real_estate.currency`; country checked against `ref.countries`; idempotent on the outbox client_id) and `api.add_valuation` ("Nouvelle estimation", own property only, date ≤ tomorrow); both routed by `apply_mutations` (`upsert_debt` was already routed). pgTAP `real_estate` **20/20** (create, replay, stale > 6 months, new estimate in `get_portfolio`, edit / conflict / currency, value required, unknown country, future date, 3-item batch incl. a debt, recompute enqueued, other user refused); `add_trade` 16, `app_sync` 30, `portfolio_p1` 14, `rls_core` 75, `schema_guard` 11, `analytics` 33, `budgets` 36, `categories_spending` 39, `api_skeleton` 22 still green on dev | `supabase/migrations/`, `supabase/tests/real_estate.test.sql`, API.md §2.4 / §2.11 | done |
+| 2. **Shared B18 pieces** moved out of P3: `FormHeader` (`x` + title), `FormFooter` (pinned C1 + caption), `PickField` (now also a locked state), `DecimalField` (currency suffix now **inside** the field row through a new `Input.trailing` slot — it floated above the value at 200 %), `DateSheet` (optional `max` / no limit, "Sans date"), `CurrencySheet`; `enqueueAndWait` (outbox + ≤ 1 s answer) shared by P3 / P4 / P5 | `app/src/screens/placements/FormPieces.tsx`, `app/src/state/outboxSave.ts`, `app/src/ui/Input.tsx` | done |
+| 3. **P4** `/realestate/<id\|new>` (B18): new → Nom · Pays (tall search sheet: the user's country + F CFA zone first, then all) · Devise (C9) · Valeur · Date d'estimation; editing → Nom · Pays · Devise locked + caption, "Dernière estimation" card (amount, "Estimé le …", "À réévaluer" tag), **"Nouvelle estimation"** heading + Valeur · Date. Save: create → `upsert_real_estate`; only an estimate → `add_valuation`; name / country changed → `upsert_real_estate` with `base_version` (the estimate rides along). Server reasons under their field; conflict → reloads and says "Modifié sur un autre appareil" | `app/src/screens/placements/RealEstateForm.tsx`, `app/src/app/realestate/[id].tsx` | done |
+| 4. **P5** `/debt/<id\|new>` (B18): Nom · Prêteur (facultatif) · Reste dû (tappable currency suffix) · Taux annuel % + Mensualité (one row at 100 %) · Début · Fin (optional, end may be in the future, "Sans date"); `upsert_debt` through the outbox, prefilled from `get_portfolio.debts` | `app/src/screens/placements/DebtForm.tsx`, `app/src/app/debt/[id].tsx`, `app/src/lib/holdings.ts` | done |
+| 5. **S4 wiring**: `+` sheet opens P3 / P4 / P5; P1 real-estate and debt rows open P4 / P5; queued items show C14 "En attente" on their row (key = instrument / property / debt id); a refused item of any of the four rpcs → the P1 C8 banner opens its own form prefilled with the reason; any applied / conflicting item reloads `get_portfolio` | `app/src/app/(tabs)/placements.tsx`, `app/src/state/portfolio.ts`, `Portfolio.tsx` | done |
+| 6. Screenshots `docs/screens/b8/b8.3-*.png` (21, quantised): P4 new dark / filled light / EN / 200 % (top + lower) / errors / edit / edit stale / currency refused / country sheet / date sheet; P5 new / edit light + dark / EN / 200 % / errors / end-date sheet / conflict; S4 `+` sheet; P1 pending property + debt. B8.2 P3 shots re-taken (suffix change). `node app/scripts/b8-screens.mjs … b8.3` | `docs/screens/b8/` | done |
+
+Checks: `npx jest` **184 passed + 1 live skipped** (+9 `holdings.test.ts`: P4 validation new / edit, args create / edit / valuation, rate % → bp, debt validation and args incl. principal ≥ balance, minor ↔ text, outbox row keys, Monday month grid), `tsc`, `expo lint` clean.
+
+### Decisions [B8.3] (one line each, composed from validated pieces)
+
+- Titles: "Nouveau bien immobilier" / "Bien immobilier", "Nouvelle dette" / "Dette" (B18 names only P3's "Nouvelle opération").
+- P4 editing: "Nouvelle estimation" is a heading + Valeur / Date inside the form, saved by the one pinned "Enregistrer" (B18: one footer action); an empty value just saves name / country.
+- A property's currency cannot change (its valuations are stored in that currency); the field is locked with a caption, the server refuses it too.
+- The first valuation is created with the property (one outbox item) so a property never exists without a value.
+- P5 does not ask the original amount (B18 P5 fields); `principal_minor` keeps the stored one and never goes below the balance (new debt: principal = balance).
+- Valeur / Date and Début / Fin are one field per row: dates ("Aujourd'hui, 1 déc. 2026") do not fit half a 360 dp row. Taux + Mensualité keep the B18 pair at 100 %.
+- Rate typed in % with ≤ 2 decimals (6,5 → 650 bp), ≤ 100 %; the server allows 0-100 %.
+- Country sheet: suggestions (user's country, F CFA zone) then all countries, like onboarding O3; field icon `search` (no globe / map-pin icon in the validated set).
+- No delete for properties / debts in this part (not in the plan or the design); noted for B8.7 / B10.
+
+### Blocked
+
+- Phone checks (keyboard over pinned footer, TalkBack field order on the Tecno): no phone in the chain (DEVICE_TEST).
+
+### Defects open
+
+- A property or debt created offline shows no row until the server applies it (same as trades, B8.2).
+- No way to delete a property or a debt (API has no route yet).
+- G1 draw-on / morph, 1Y `get_asset` ≈ 23 KB, FlashList web `collapsable` warning, `core.pick_category` unused: unchanged.
+
+### Next: B8.4 — Risque + Performance (P8, P9) (same branch, plan unchanged)
+
+Start: `cd app && npm ci`; read `design/screens/s4-placements.md` §2 Risque / Performance, blocks B7, B8, B10 §5 (excluded), B11, B12, C8, charts G1 (drawdown), G7; API.md §2.4-§2.5 (`get_risk`, `set_concentration_threshold`, `get_performance`, `get_performance_custom`). The S4 frame `app/src/screens/placements/PlacementsScreen.tsx` still shows "Bientôt" for `risk` / `performance`; data hooks follow `app/src/state/portfolio.ts`. Form pieces for the threshold sheet: `FormPieces.tsx`.
