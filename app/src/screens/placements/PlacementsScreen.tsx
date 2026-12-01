@@ -3,17 +3,17 @@
  * view: data in props.
  *  - frame: large title, eye + `plus` (C9 short sheet), C8 state banner,
  *    C12 pills Portefeuille · Marchés · Risque · Performance (D5), content
- *    cross-fades; Portefeuille is P1 (B8.1, ./Portfolio); Risque / Performance
- *    come later in B8 (placeholder);
+ *    cross-fades; Portefeuille is P1 (B8.1, ./Portfolio); Risque is P8 and
+ *    Performance P9 (B8.4, ./Risk, ./Performance);
  *  - Marchés: freshness sentence on top, one B9 list card per group
  *    (Indices, Métaux, Agriculture, Devises, Énergie, Crypto), sources line.
  */
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Animated, Pressable, RefreshControl, ScrollView, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { T, useTheme } from '../../theme';
 import {
-  EmptyState, FailedState, IconButton, ListCard, ND, Sheet, SheetOption, SkeletonBar, Sparkline, Txt, useLargeFont, useReducedMotion,
+  FailedState, IconButton, ListCard, ND, Sheet, SheetOption, SkeletonBar, Sparkline, Txt, useLargeFont, useReducedMotion,
 } from '../../ui';
 import { TAB_BAR_CLEARANCE, type ScrollRef } from '../../ui/TabBar';
 import { useT } from '../../i18n';
@@ -25,6 +25,10 @@ import {
 import { StateBanner } from '../home/HomeScreen';
 import { SectionPills } from '../spending/Pieces';
 import { PortfolioSection } from './Portfolio';
+import { RiskSection, type RiskInitial } from './Risk';
+import { PerformanceSection, type PerfInitial } from './Performance';
+import type { Performance, Period, Risk } from '../../lib/risk';
+import type { CustomRange, CustomState } from '../../state/risk';
 import type { Debt, Portfolio, Position, RealEstate } from '../../lib/portfolio';
 import sharedFr from '../../i18n/shared.fr.json';
 import sharedEn from '../../i18n/shared.en.json';
@@ -52,6 +56,22 @@ export type PlacementsScreenProps = {
   /** P3 trades waiting in the outbox (instrument ids) and a refused one (B18 §2). */
   pendingTrades?: Set<string>;
   onRejectedTrade?: () => void;
+  /** P8 Risque (B8.4) */
+  risk?: Risk | null;
+  riskLoading?: boolean;
+  onSetThreshold?: (pct: number) => Promise<'ok' | 'offline' | 'error'>;
+  riskInitial?: RiskInitial;
+  /** P9 Performance (B8.4) */
+  perf?: Performance | null;
+  perfLoading?: boolean;
+  period?: Period;
+  custom?: CustomRange | null;
+  customState?: CustomState;
+  onPeriod?: (p: Period, custom?: CustomRange) => void;
+  perfInitial?: PerfInitial;
+  /** reference currency (server totals) and the user's local day (custom period max) */
+  refCurrency?: string;
+  today?: string;
   /** Banner state of the frame (Home data + markets call). */
   state: Freshness;
   fetchedAt: number | null;
@@ -74,6 +94,9 @@ export function PlacementsScreen({ scrollRef, ...p }: PlacementsScreenProps) {
   const reduced = useReducedMotion();
   const large = useLargeFont();
   const [addOpen, setAddOpen] = useState(false);
+  const local: ScrollRef = useRef(null);
+  const sv = scrollRef ?? local;
+  const [bodyY, setBodyY] = useState(0);
   const fade = useState(() => new Animated.Value(1))[0];
   useEffect(() => {
     if (reduced) return;
@@ -82,7 +105,7 @@ export function PlacementsScreen({ scrollRef, ...p }: PlacementsScreenProps) {
   }, [p.section, fade, reduced]);
   const add = (k: AddKind) => { setAddOpen(false); p.onAdd(k); };
   return (
-    <ScrollView ref={scrollRef} style={{ flex: 1, backgroundColor: c.bg }} showsVerticalScrollIndicator={false}
+    <ScrollView ref={sv} style={{ flex: 1, backgroundColor: c.bg }} showsVerticalScrollIndicator={false}
       refreshControl={p.onPull ? <RefreshControl refreshing={!!p.pulling} onRefresh={p.onPull} tintColor={c.brand.text} colors={[c.brand.text]} progressBackgroundColor={c.surface2} progressViewOffset={insets.top} /> : undefined}
       contentContainerStyle={{ paddingTop: insets.top, paddingBottom: TAB_BAR_CLEARANCE + insets.bottom }}>
       {/* two header icons: at ≥ 150 % font the title gets its own line under them (it would push "+" off screen) */}
@@ -97,7 +120,7 @@ export function PlacementsScreen({ scrollRef, ...p }: PlacementsScreenProps) {
       <View style={{ marginTop: 16 }}>
         <SectionPills<PSection> value={p.section} onChange={p.onSection} items={P_SECTIONS} ns="S4.pill" />
       </View>
-      <Animated.View style={{ opacity: fade, paddingHorizontal: M, marginTop: SC.pillsGapBelow }}>
+      <Animated.View onLayout={(e) => setBodyY(e.nativeEvent.layout.y)} style={{ opacity: fade, paddingHorizontal: M, marginTop: SC.pillsGapBelow }}>
         {p.section === 'markets' ? <MarketsSection {...p} />
           : p.section === 'portfolio' ? (
             <PortfolioSection portfolio={p.portfolio ?? null} loading={!!p.portfolioLoading} hidden={p.hidden} tz={p.tz} now={p.now}
@@ -105,7 +128,16 @@ export function PlacementsScreen({ scrollRef, ...p }: PlacementsScreenProps) {
               onPosition={p.onPosition ?? noop} onRealEstate={p.onRealEstate ?? noop} onDebt={p.onDebt ?? noop}
               pendingTrades={p.pendingTrades} onRejectedTrade={p.onRejectedTrade} />
           )
-          : <EmptyState title={t('soon.title')} text={t('soon.text')} />}
+          : p.section === 'risk' ? (
+            <RiskSection risk={p.risk ?? null} loading={!!p.riskLoading} hidden={p.hidden} refCurrency={p.refCurrency ?? 'XOF'}
+              onRetry={p.onRetry} onAddTrade={() => p.onAdd('trade')} onSetThreshold={p.onSetThreshold ?? (async () => 'error' as const)}
+              onScrollTo={(y) => sv.current?.scrollTo({ y: Math.max(0, bodyY + y - 16), animated: !reduced })} initial={p.riskInitial} />
+          )
+          : (
+            <PerformanceSection perf={p.perf ?? null} loading={!!p.perfLoading} period={p.period ?? 'YTD'} custom={p.custom ?? null}
+              customState={p.customState ?? 'idle'} onPeriod={p.onPeriod ?? noop} refCurrency={p.refCurrency ?? 'XOF'}
+              today={p.today ?? new Date(p.now).toISOString().slice(0, 10)} onRetry={p.onRetry} onAddTrade={() => p.onAdd('trade')} initial={p.perfInitial} />
+          )}
       </Animated.View>
       <Sheet open={addOpen} title={t('S4.add')} onClose={() => setAddOpen(false)}>
         <SheetOption label={t('S4.add.trade')} onPress={() => add('trade')} />

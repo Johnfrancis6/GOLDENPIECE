@@ -1571,3 +1571,59 @@ Checks: `npx jest` **184 passed + 1 live skipped** (+9 `holdings.test.ts`: P4 va
 ### Next: B8.4 — Risque + Performance (P8, P9) (same branch, plan unchanged)
 
 Start: `cd app && npm ci`; read `design/screens/s4-placements.md` §2 Risque / Performance, blocks B7, B8, B10 §5 (excluded), B11, B12, C8, charts G1 (drawdown), G7; API.md §2.4-§2.5 (`get_risk`, `set_concentration_threshold`, `get_performance`, `get_performance_custom`). The S4 frame `app/src/screens/placements/PlacementsScreen.tsx` still shows "Bientôt" for `risk` / `performance`; data hooks follow `app/src/state/portfolio.ts`. Form pieces for the threshold sheet: `FormPieces.tsx`.
+
+---
+
+## B8.4 — Risque (P8) + Performance (P9) · 2026-12-01 · branch `build/b8-wealth-alerts-push`
+
+Started by the chain prompt (session B8.4). Supabase Management API **200**: read-only queries on `goldenpiece-dev` (payload shapes, timing); **no migration** (the B4 RPCs cover P8 / P9).
+
+### Done
+
+| Step | Where | State |
+|---|---|---|
+| 1. **Data**: `useRisk` → `get_risk` through the etag payload cache (60 s gap, pull); `setThreshold` → `set_concentration_threshold` online, its `concentration` replaces the shown block at once; `usePerformance` → `get_performance(1M \| YTD \| ITD)` cached per period, custom → `get_performance_custom` live (old values cleared, 429 → own state). Pull / retry / banner follow the shown section | `app/src/state/risk.ts`, `app/src/app/(tabs)/placements.tsx` | done |
+| 2. **P8 Risque**: C8 warning banner on a breach ("Voir" scrolls to Concentration); B7 2 × 2 tiles Volatilité · Perte maximale · VaR 1 mois (amount + unit) · Bêta (moins / comme / plus que le marché; own benchmark), "Données insuffisantes" with "{m} jours de cours sur {n} nécessaires"; "Voir VaR 1 jour et CVaR" C9 sheet (4 amounts + share); B8 "Baisses depuis le sommet" G1 drawdown (line + area below zero in `loss`, zero line 40 %, round ticks, ≤ 4 month labels, scrub, "Voir en tableau"); Concentration (breach rows with "Seuil {s} %" + "Au-dessus" tag, others / all / none sentence, "Modifier le seuil" → tall C9 sheet with the C4 keypad in %, 5-100); Exposition (C13 Classe · Devise · Pays + B11 rows without donut, scope caption); Hors calcul de risque (B10 excluded rows); loading / failed / pending / empty (+ excluded list when only real estate) / hidden / 200 % | `app/src/screens/placements/Risk.tsx`, `app/src/lib/risk.ts` | done |
+| 3. **B12 for risk / performance figures**: short sheet (definition, the user's figure, how to read it), **neutral Faible · Moyen · Élevé scale** (b12 §3 thresholds, no colour, clamped marker, value above) for vol / max drawdown / VaR / CVaR, "En savoir plus" → tall method sheet (Le calcul en mots, Données utilisées: Période · Cours · Hors calcul, Limites + "Le passé ne prédit pas l'avenir.", folded Formule in words) | `app/src/screens/placements/FigureHelp.tsx` | done |
+| 4. **C12 period bar** "Période" (expandable, 240 dp menu over the content, check + selected colour, chevron turns, back / outside tap closes) — first use; Home / Spending still use their own selectors | `app/src/ui/PeriodBar.tsx` | done |
+| 5. **P9 Performance**: period bar Mois · Année (default, remembered for the session) · Depuis le début · Personnalisée (C9 sheet Du / Au with the month-grid DateSheet, order / future / ≤ 2 years checks); "Du … au …" line; B7 TWR / TRI tiles with C5 icon + colour (TRI "Non calculable", annualised "Par an"); B8 "Ce qui a compté" **G7** (Par actif · Par classe, centre zero axis, bars grow 600 ms staggered 40 ms, max 6 + "Autres", summary best / worst, "Voir en tableau" name / contribution / share of TWR); wide B7 "Effet de change"; custom period → tile + G7 skeletons while loading; rate-limited, insufficient, pending, empty, failed states | `app/src/screens/placements/Performance.tsx` | done |
+| 6. Gallery route `gallery/risk` (fixtures from dev payloads with fictitious names) + screenshots `docs/screens/b8/b8.4-*.png` (47): P8 dark / light / EN / 200 % (top + lower) / hidden / insufficient / 2 breaches / loading / failed / empty / real-estate only / offline / lower / bottom / exposure by class / banner "Voir" scroll; B12 vol + max drawdown scales, VaR insufficient, method sheet, TWR, contribution; VaR sheet; threshold sheet dark / light; G1 scrub, table; P9 dark / light / EN / 200 % (top + lower) / loss / by class / period menu dark + light / custom sheet / custom / custom loading / rate limited / insufficient / TRI n/a / empty / loading / table / lower. `node app/scripts/b8-screens.mjs … b8.4` | `app/src/app/gallery/risk.tsx`, `app/src/dev/*.fixture.json`, `docs/screens/b8/` | done |
+
+Checks: `npx jest` **193 passed + 1 live skipped** (+9 `risk.test.ts`: figures / insufficient / no quoted asset, B12 levels + clamped axis, %, beta, points formats, deepest fall + peak + ticks, threshold typing 5-100, exposure class merge, G7 rows 6 + Autres + order, bar lengths + best / worst, custom period checks), `tsc`, `expo lint` clean.
+
+### Measured (2026-12-01, dev)
+
+- `get_risk` (2-position demo user): ≈ 5.5 KB raw / **1.5 KB gzip** (151 drawdown points); `get_performance` ≈ 0.95 KB raw / 0.4 KB gzip.
+- `get_performance_custom` (≈ 2-year windows, 5 calls, rolled back): SQL **17-172 ms** (first call cold) — the "custom period ≤ 1 s" criterion holds server-side with margin; the phone round trip is a DEVICE_TEST item.
+
+### Decisions [B8.4] (one line each, composed from validated pieces)
+
+- G7 rows and "Effet de change" show **points of performance** ("+4,6 pts"), not F amounts: the API's `contribution` / `currency_effect_total` are fractions of the return (B12 copy already says "{v} points"); amounts would need a batch change (defect below).
+- Drawdown summary and the "Perte maximale" tile use the `max_drawdown` figure (one decimal, "−16,6 %"); the month comes from the drawn series' lowest point (the series is thinned to ≤ 260 points and can be shallower).
+- Risk tiles section title "Vos chiffres de risque" (B7 needs a title; the preview shows none — kept short, one line).
+- Exposition summary says "**avoirs**" ("80 % de vos avoirs sont en F CFA.") and a caption "Comptes, placements et biens compris": the batch exposures include bank / mobile-money balances and real estate, so "vos placements" (preview) would be wrong. Default chip **Devise** (the preview's summary is a currency one).
+- Exposure classes: `cash` "Comptes", `momo` "Mobile money", others merged like G4 (`etf` + `index_proxy` = Fonds).
+- Concentration sentence under the rows: "Les autres placements sont sous le seuil." / "Tous vos placements cotés dépassent le seuil." (shares sum to 100 %) / "Aucun placement ne dépasse votre seuil de {s} %.".
+- Banner with 2+ breaches: "{n} placements dépassent votre seuil de {s} %."; icon `circle-alert` (the C8 warning default `wifi-off` is the offline one).
+- Threshold sheet is **tall** (title, sentence, 40 dp value + "%", range line, C4 keypad, pinned Enregistrer): a short sheet cut the keypad at 800 dp. Saved online only; offline → "Hors ligne : réessayez avec le réseau." (a setting whose answer changes the screen, not an outbox item).
+- Insufficient tile sentence "{m} jours de cours sur {n} nécessaires" (2 lines at 100 %); the B12 sheet keeps the validated "Il faut {n} jours de cours, vous en avez {m}.".
+- TRI sentence "Votre argent, dépôts compris" (preview "versements compris" takes 3 lines in the 152 dp tile; B7 says shorten the copy, not the type).
+- Period bar options = C12 tokens (`1M`, `YTD`, `ITD`, custom); API `1Y` not offered. Custom value shown in the bar as "1 juin – 30 nov.".
+- Empty P9 = `ITD` insufficient with no contribution (no quoted asset); a short period with too little history shows the tiles' insufficient state instead.
+- Volatility "read" sentence follows the B12 level (low / mid / high copy); scale thresholds unchanged from b12 §3 (Franco may tune).
+- Charts drawn with react-native-svg like G1 / G4 / G6 (no Skia yet); G7 grow animation built (transform only), G1 drawdown draw-on not built (same defect as P6).
+
+### Blocked
+
+- Phone checks (period menu over content on Android, G7 bars ≥ 45 fps, TalkBack tab-list order): no phone in the chain (DEVICE_TEST).
+
+### Defects open
+
+- G7 / "Effet de change" in points, not amounts: needs per-row `contribution_ref` / `currency_effect_ref` from the batch (`pipeline.py` attribution + `core.performance_between`) — B10 candidate.
+- `get_risk.exposures` mix wealth (accounts, real estate) with risk scope; concentration shares are of listed investments only. Copy says so; a risk-scope exposure axis would need the batch.
+- C12 period bar exists now; Home (B1) / Spending selectors not migrated to it.
+- Carried: G1 draw-on / morph, 1Y `get_asset` ≈ 23 KB, offline-created holdings without row, no delete for property / debt, FlashList web `collapsable` warning, `core.pick_category` unused.
+
+### Next: B8.5 — Alerts centre (S6) + "C'est vous ?" (same branch, plan unchanged)
+
+Start: `cd app && npm ci`; read `design/screens/s6-alerts.md`, blocks B4, B13, B14, B15, `design/screens/n-notifications.md` (kinds), API.md §2.9 (`list_alerts`, `get_alert`, `answer_alert` + outbox replay §2.11). The tab is `app/src/app/(tabs)/` (check which tab hosts S6; Home shows alert cards since B6). Reuse `FigureHelp` (B12 + method) for the score "?" and `StatTile` / `HoldingRow` patterns; B15 "Pourquoi ?" is also opened from A3 (`app/src/app/tx/`).

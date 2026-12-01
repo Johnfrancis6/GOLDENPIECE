@@ -142,12 +142,16 @@ Size ≈ 2.5 KB; `not_modified` most opens.
 
 ≈ 4 KB. Concentration threshold edit: `api.set_concentration_threshold(p_pct)`.
 
+**App use (B8.4, no server change)**: P8 Risque calls `get_risk` through the payload cache with its etag when the section is shown (not again within 60 s) and on pull. Tiles: `vol_ann`, `max_drawdown` (drawdown summary also uses this figure: the `drawdown` series is thinned and its lowest point can be shallower), `var95_1m.value_ref`, `beta` (`method_key = risk.method.beta_own_benchmark` → "Vous détenez le marché de référence"); "Données insuffisantes" says "Il faut {minimums.*_returns} jours de cours, vous en avez {n_obs}". The VaR sheet shows `var95_1d`, `cvar95_1d`, `var95_1m`, `cvar95_1m` (amount `value_ref` + share). `exposures` cover the whole wealth (bank `cash` / `momo` included): the app merges classes like G4 and says so under the list. `set_concentration_threshold` is called **online** (not the outbox); its `concentration` block replaces the shown one at once. Measured on dev: `get_risk` ≈ 5.5 KB raw / 1.5 KB gzip (151 drawdown points).
+
 ### 2.8 Performance (§2.7)
 
 | Call | Response | Size |
 |---|---|---|
 | `api.get_performance(p_period '1M'|'YTD'|'1Y'|'ITD', p_etag)` | `{period, start, end, twr, irr, annualised, pnl_ref, contributions{instrument[], class[]} ({key, name, avg_weight, return_ref, contribution, currency_effect}), currency_effect_total, status}` | 2.5 KB |
 | `api.get_performance_custom(p_from, p_to)` | same shape; computed live in SQL (ARCHITECTURE §14), ≤ 2 years; rate limit 20/user/hour | 2.5 KB |
+
+**App use (B8.4, no server change)**: P9 period bar Mois · Année · Depuis le début · Personnalisée → `1M` · `YTD` · `ITD` (payload cache per period, etag) · `get_performance_custom` live (not cached; 429 → "Trop de périodes demandées"). `contributions[].contribution` and `currency_effect_total` are **fractions of the return**: the app shows them as signed points ("+4,6 pts"), not amounts (the G7 / "Effet de change" previews show F amounts; a per-row `contribution_ref` amount would need the batch — open for B10). Class rows merged like G4 (`etf` + `index_proxy` = Fonds). Measured on dev: `get_performance` ≈ 0.95 KB raw / 0.4 KB gzip; `get_performance_custom` SQL 17-172 ms (first call cold), 5 windows of ≈ 2 years.
 
 ### 2.9 Alerts centre (§2.8)
 

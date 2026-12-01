@@ -125,5 +125,60 @@ if (want('b8.3')) {
   await shot('portfolio', 'b8.3-p1-pending-holdings-light', 'v=portfolio&scheme=light&trade=pendingHoldings', scrollTo(1100));
 }
 
+if (want('b8.4')) {
+  const S = [
+    // P8 Risque
+    ['b8.4-p8-dark', 's=risk&scheme=dark'],
+    ['b8.4-p8-light', 's=risk&scheme=light'],
+    ['b8.4-p8-en', 's=risk&scheme=dark&lang=en'],
+    ['b8.4-p8-200', 's=risk&scheme=dark&scale=2'],
+    ['b8.4-p8-hidden', 's=risk&v=hidden&scheme=dark'],
+    ['b8.4-p8-insufficient', 's=risk&v=insufficient&scheme=light'],
+    ['b8.4-p8-many-breaches', 's=risk&v=many&scheme=dark'],
+    ['b8.4-p8-loading', 's=risk&v=loading&scheme=dark'],
+    ['b8.4-p8-failed', 's=risk&v=failed&scheme=light'],
+    ['b8.4-p8-empty', 's=risk&v=empty&scheme=dark'],
+    ['b8.4-p8-realestate-only', 's=risk&v=realestate&scheme=light'],
+    ['b8.4-p8-offline', 's=risk&scheme=dark&offline=1'],
+    ['b8.4-b12-vol-scale', 's=risk&scheme=dark&help=vol_ann'],
+    ['b8.4-b12-mdd-scale-light', 's=risk&scheme=light&help=max_drawdown'],
+    ['b8.4-b12-var-insufficient', 's=risk&v=insufficient&scheme=dark&help=var95_1m'],
+    ['b8.4-b12-method', 's=risk&scheme=dark&help=vol_ann&method=1'],
+    ['b8.4-p8-var-sheet', 's=risk&scheme=dark&var=1'],
+    ['b8.4-p8-threshold-sheet', 's=risk&scheme=dark&threshold=20'],
+    ['b8.4-p8-threshold-light', 's=risk&scheme=light&threshold=3'],
+    ['b8.4-g1-drawdown-table', 's=risk&scheme=dark&table=1'],
+    // P9 Performance
+    ['b8.4-p9-dark', 's=performance&scheme=dark'],
+    ['b8.4-p9-light', 's=performance&scheme=light'],
+    ['b8.4-p9-en', 's=performance&scheme=dark&lang=en'],
+    ['b8.4-p9-200', 's=performance&scheme=dark&scale=2'],
+    ['b8.4-p9-loss-light', 's=performance&v=loss&scheme=light'],
+    ['b8.4-p9-class', 's=performance&scheme=dark&level=class'],
+    ['b8.4-p9-period-menu', 's=performance&scheme=dark&menu=1'],
+    ['b8.4-p9-period-menu-light', 's=performance&scheme=light&menu=1'],
+    ['b8.4-p9-custom-sheet', 's=performance&scheme=dark&sheet=1'],
+    ['b8.4-p9-custom', 's=performance&v=custom&scheme=dark'],
+    ['b8.4-p9-custom-loading', 's=performance&v=customLoading&scheme=dark'],
+    ['b8.4-p9-rate-limited', 's=performance&v=rate&scheme=light'],
+    ['b8.4-p9-insufficient', 's=performance&v=insufficient&scheme=dark'],
+    ['b8.4-p9-irr-na', 's=performance&v=irrNa&scheme=light'],
+    ['b8.4-p9-empty', 's=performance&v=empty&scheme=dark'],
+    ['b8.4-p9-loading', 's=performance&v=loading&scheme=dark'],
+    ['b8.4-p9-table', 's=performance&scheme=dark&table=1'],
+    ['b8.4-b12-twr', 's=performance&scheme=dark&help=twr'],
+    ['b8.4-b12-contribution-light', 's=performance&scheme=light&help=contribution'],
+  ];
+  for (const [n, q] of S) await shot('risk', n, q);
+  await shot('risk', 'b8.4-p8-lower-dark', 's=risk&scheme=dark', scrollTo(700));
+  await shot('risk', 'b8.4-p8-bottom-light', 's=risk&scheme=light', scrollTo(1600));
+  await shot('risk', 'b8.4-p8-200-lower', 's=risk&scheme=dark&scale=2', scrollTo(1400));
+  await shot('risk', 'b8.4-p8-exposure-class', 's=risk&scheme=dark&axis=class', scrollTo(1100));
+  await shot('risk', 'b8.4-g1-drawdown-scrub', 's=risk&scheme=light&scrub=110', scrollTo(400));
+  await shot('risk', 'b8.4-p9-lower-dark', 's=performance&scheme=dark', scrollTo(600));
+  await shot('risk', 'b8.4-p9-200-lower', 's=performance&scheme=dark&scale=2', scrollTo(1200));
+  await shot('risk', 'b8.4-p8-banner-scroll', 's=risk&scheme=dark', async () => { await page.getByText('Voir', { exact: true }).click(); });
+}
+
 await browser.close();
 if (errors.length) { console.error('page errors:\n' + errors.join('\n')); process.exit(1); }

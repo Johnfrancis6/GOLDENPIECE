@@ -281,7 +281,7 @@ function Donut({ slices: s, colourOf, sel, onSelect, a11y, redrawKey, children }
   );
 }
 
-function AllocRow({ name, colour, share, amount, selected, onPress }: { name: string; colour?: string; share: string; amount: string; selected?: boolean; onPress?: () => void }) {
+export function AllocRow({ name, colour, share, amount, selected, onPress }: { name: string; colour?: string; share: string; amount: string; selected?: boolean; onPress?: () => void }) {
   const { c, scheme } = useTheme();
   const t = useT();
   const large = useLargeFont();
@@ -366,7 +366,7 @@ function Group({ icon, title, subtotal, children }: { icon: IconName; title: str
 }
 
 /** C6 row with B10 rules: 2 lines a side, value column right; 200 %: value under the name. */
-function HoldingRow({ title, sub, value, under, a11y, onPress }: { title: string; sub: string; value: string; under: React.ReactNode; a11y: string; onPress: () => void }) {
+export function HoldingRow({ title, sub, value, under, a11y, onPress }: { title: string; sub: string; value: string; under: React.ReactNode; a11y: string; onPress?: () => void }) {
   const { c } = useTheme();
   const large = useLargeFont();
   const R = HR.row;
@@ -377,7 +377,7 @@ function HoldingRow({ title, sub, value, under, a11y, onPress }: { title: string
     </View>
   );
   return (
-    <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={a11y}
+    <Pressable onPress={onPress} disabled={!onPress} accessible accessibilityRole={onPress ? 'button' : undefined} accessibilityLabel={a11y}
       style={({ pressed }) => ({ minHeight: R.minHeight, paddingHorizontal: R.paddingX, paddingVertical: R.paddingY, justifyContent: 'center', backgroundColor: pressed ? c.surface3 : undefined })}>
       {large ? (
         <View style={{ gap: 6 }}>
