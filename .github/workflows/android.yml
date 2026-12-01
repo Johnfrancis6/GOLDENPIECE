@@ -49,6 +49,17 @@ jobs:
           java-version: 17
       - uses: gradle/actions/setup-gradle@v5
       - run: npm ci --no-audit --no-fund
+      - name: FCM config (google-services.json from secret, if set)
+        env:
+          GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
+        run: |
+          if [ -n "$GOOGLE_SERVICES_JSON" ]; then
+            printf '%s' "$GOOGLE_SERVICES_JSON" > google-services.json
+            echo "GOOGLE_SERVICES_FILE=./google-services.json" >> "$GITHUB_ENV"
+            echo "FCM: google-services.json present" >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "FCM: GOOGLE_SERVICES_JSON secret missing (push token cannot be minted)" >> "$GITHUB_STEP_SUMMARY"
+          fi
       - name: Prebuild (android)
         run: npx expo prebuild -p android --no-install --clean
       - name: Gradle assembleRelease

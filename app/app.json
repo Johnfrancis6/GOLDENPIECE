@@ -67,6 +67,12 @@
       "expo-localization",
       "@sentry/react-native"
     ],
-    "scheme": "goldenpiece"
+    "scheme": "goldenpiece",
+    "owner": "kissou",
+    "extra": {
+      "eas": {
+        "projectId": "0a649917-07f7-4575-87f0-bf73b224199f"
+      }
+    }
   }
 }
