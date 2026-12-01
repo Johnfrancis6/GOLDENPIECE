@@ -84,6 +84,7 @@ export default function AlertsGallery() {
       <>
         {s === 'b13' ? (
           <IsItYou a={a} hidden={hidden} tz={TZ} deviceId="this" pending={v === 'pending'} busy={null} gate={q.gate === 'pin' ? 'pin' : 'system'} offline={offline}
+            preselect={q.pre === 'me' || q.pre === 'not_me' ? q.pre : null}
             onBack={noop} onYes={noop} onNo={noop} onWhy={noop} />
         ) : (
           <BankNotified a={a} hidden={hidden} tz={TZ} offline={offline} fetchedAt={NOW.getTime() - 3 * 60_000} onBack={noop} onCall={noop} onWhy={noop} />

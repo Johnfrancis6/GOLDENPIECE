@@ -227,5 +227,17 @@ if (want('b8.5')) {
   await shot('alerts', 'b8.5-b15-method', 's=b14&scheme=dark&why=1', async () => { await page.getByText('Comment fonctionne le score ?').click(); });
 }
 
+if (want('b8.6')) {
+  // design N §5: B13 opened from the notification's Oui / Non (answer pre-selected, the other dimmed)
+  const S = [
+    ['b8.6-b13-pre-yes-dark', 's=b13&pre=me&scheme=dark'],
+    ['b8.6-b13-pre-yes-light', 's=b13&pre=me&scheme=light'],
+    ['b8.6-b13-pre-no-dark', 's=b13&pre=not_me&scheme=dark'],
+    ['b8.6-b13-pre-no-en', 's=b13&pre=not_me&scheme=light&lang=en'],
+    ['b8.6-b13-pre-no-200', 's=b13&pre=not_me&scheme=dark&scale=2'],
+  ];
+  for (const [n, q] of S) await shot('alerts', n, q);
+}
+
 await browser.close();
 if (errors.length) { console.error('page errors:\n' + errors.join('\n')); process.exit(1); }

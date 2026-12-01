@@ -1677,3 +1677,53 @@ Checks: `npx jest` **207 passed + 1 live skipped** (+14 `alerts.test.ts`: bands,
 ### Next: B8.6 — Push (FCM v1) (same branch, plan unchanged)
 
 Start: `cd app && npm ci`; read `design/screens/n-notifications.md` (types, channels, actions, copy incl. `budget80` / `budget100`, hidden amounts), API.md §2.10 `register_push_token`, §3 `notify` (Edge function stub → Expo push), BUILD_PLAN B8 "event → push ≤ 5 s p95 over 50 injected events" (`ops.push_log`). Push taps open `/alert/<id>` (B13 / B14 decide themselves) or `/alerts`; `openAlert()` in `app/src/screens/alerts/nav.ts`. Answer actions from the notification must go through the same gate + outbox (`useAnswer` in `app/src/state/alerts.ts`). Needs Franco: FCM V1 service-account key uploaded to expo.dev (ask once in French if missing, mark blocked).
+
+---
+
+## B8.6 — Push (FCM v1 through Expo) · 2026-12-01 · branch `build/b8-wealth-alerts-push`
+
+Started by the chain prompt (session B8.6); paused by Franco at 07:08 UTC and resumed at 10:50 UTC. Supabase Management API **200**: one migration applied to `goldenpiece-dev` only.
+
+### Done
+
+| Step | Where | State |
+|---|---|---|
+| 1. **Server**: migration `20261208000100_push` — `api.register_push_token(p_device_id, p_token, p_enabled)` (own, non-revoked device; token format check; one device per token; permission off keeps the token with push off); `type = cancel` data message when a 40-70 alert leaves `awaiting_user` without escalation ("Oui, c'est moi", closed) → notification dismissed on every device; `api.notify_drop_tokens` (Expo `DeviceNotRegistered`); `ops.push_latency(p_since)` measured from `push_log.created_at` (fixes the B5 defect "latency counts the user's delay"). pgTAP `push` **16/16** on dev; `alerts_centre` 16, `scoring` 53, `budgets` 36, `app_sync` 30, `rls_core` 75 still green | `supabase/migrations/`, `supabase/tests/push.test.sql` | done |
+| 2. **Edge `notify`**: stub replaced by the Expo push service (data-only messages, high priority for security and cancels, TTL 30 min security / 1 day others, optional `EXPO_ACCESS_TOKEN`); statuses `sent` / `failed` / `no_token` / `skipped_demo` (demo: no push, design N §6); dead tokens dropped. Deno tests +2 (send / outcome / dead tokens / demo / HTTP errors / timeout). Deployed by `deploy-dev` | `supabase/functions/notify/handler.ts` | done |
+| 3. **App, pure part** `lib/push.ts`: renders all N types from the `N.*` copy keys FR/EN (confirm, reminder, alerted, legit, fraud, **budget80 / budget100** with category name, last day, month, amounts only when the server sent them, conc, learning silent); notification id = alert id (reminder / alerted / decision replace it); taps and actions → targets (Oui / Non → B13 with the answer pre-selected; "Appeler ma banque" → B14 + dialer when the bank has a phone; budgets → Budgets section; conc → Risque; learning → Home); parses Expo `dataString` / `body` wrappers; §3 length checks | `app/src/lib/push.ts`, `app/src/i18n/index.ts` | done |
+| 4. **App, native part** `state/push.ts`: channels `security` (HIGH) / `budgets` / `markets` (DEFAULT, lock screen PRIVATE, accent `#FF7A2F`), action categories, background task (headless data message → local notification in the saved app language; cancel → dismiss), foreground handler, token registration after `register_device` (refreshed at each start and on rotation), **permission in context** (S1 O12: first alert on Home or L1, first budget created; never at launch; asked once). `expo-notifications` plugin in `app.json` (small icon `assets/notification-icon.png`, colour, default channel `security`) | `app/src/state/push.ts`, `app/src/app/_layout.tsx`, `(tabs)/home.tsx`, `alerts/index.tsx`, `budget/[id].tsx`, `app/app.json` | done |
+| 5. **B13 from the notification**: `/alert/<id>?answer=me|not_me` highlights that button, dims the other, and starts the one confirm step (the sensitive-action gate) once the alert is loaded and still unanswered; nothing is sent from the notification itself. `?call=1` dials when the bank has a phone. Gallery `?pre=` + screenshots `docs/screens/b8/b8.6-*.png` (5, quantised): pre-selected Oui dark / light, Non dark / EN / 200 % | `app/src/app/alert/[id].tsx`, `AlertDetail.tsx`, `gallery/alerts.tsx`, `app/scripts/b8-screens.mjs` | done |
+| 6. **Latency** (BUILD_PLAN B8 "event → push ≤ 5 s p95 over 50 injected events"): `scripts/push_latency.py` — throwaway non-demo account with one well-formed unknown Expo token, 50 alert inserts (one transaction each) → trigger → pg_net → Edge `notify` → Expo → `notify_done`; everything deleted afterwards | `scripts/push_latency.py` | **passed** |
+
+Checks: `npx jest` **221 passed + 1 live skipped** (+14 `push.test.ts`), `tsc`, `expo lint`, `deno fmt / lint / check / test` clean; CI `ci`, `deploy-dev`, `android` green on b574d56.
+
+### Measured (2026-12-01, dev)
+
+- Event → Expo answered, 50 events: run 1 p50 **995 ms**, p95 **2 826 ms**, max 4 497 ms; run 2 p50 **984 ms**, p95 **1 770 ms**, max 2 146 ms (≤ 5 s ✔). Run 2: 48 reached Expo (answer `DeviceNotRegistered`, as expected for a fake token), 2 `no_token` (the token had just been dropped by the previous event — a test artefact).
+- Not measured: Expo → phone delivery (no phone, no real token).
+
+### Decisions [B8.6] (one line each)
+
+- Data-only push, text built on the phone (design N §1): nothing readable passes through Expo / Google.
+- `setAuthenticationRequired` (Android 12+) is not exposed by expo-notifications on Android: Oui / Non open the app, and the B13 sensitive-action gate is the unlock step (same rule as "nothing sent from the notification").
+- Lock screen: channels are `PRIVATE`; Android then shows its own "contents hidden" line instead of the design's custom public text (needs a native module; B10 if wanted).
+- Group key `gp` and the silent summary "{n} notifications" are not set (not exposed by expo-notifications); the key `N.group.summary` exists for later.
+- "Appeler ma banque" is 17 characters (limit 16 is for two actions sharing the width); kept, as it is always alone on its card.
+- A budget tap opens the Budgets section (same as S6), not a single category.
+- "Opération confirmée" (legit) has no amount variant.
+- Channel names follow the app language when the app starts; posted notifications are not rewritten (design N §6).
+
+### Blocked
+
+- **No EAS project id** in `app.json` (`extra.eas.projectId`): the app cannot mint an Expo push token until `eas init` (B8.8 with `EXPO_TOKEN`). Until then `registerToken` returns `no_project` and nothing is registered.
+- **FCM V1 key on expo.dev**: cannot be checked from a session (asked to Franco, below).
+- Phone checks (delivery, actions, unlock, TalkBack, HiOS card look): no phone in the chain (DEVICE_TEST).
+
+### Defects open
+
+- `push_latency.py`: the token is re-set before each event, but a late `notify_drop_tokens` from the previous event can clear it (2/50 `no_token`); harmless for the measurement.
+- Carried from B8.5: L5 finished state, header shield only on Home, web preview answers not queued offline; and the earlier carried list.
+
+### Next: B8.7 — Settings (S7) (same branch, plan unchanged)
+
+Start: `cd app && npm ci`; read `design/screens/s7-settings.md`, blocks B16 / B23, API.md §2.10. S7 "Notifications" rows: channel switches → `update_settings.notif_prefs`, "Montants visibles" → `hide_amounts_in_push`, Android-muted channel line ("Désactivé dans les réglages Android", open the settings) — channel state via `Notifications.getNotificationChannelAsync` (`state/push.ts`). B23 revoke must also clear the push token (server `account-revoke-device`).
