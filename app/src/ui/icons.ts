@@ -8,6 +8,7 @@ import ArrowLeftRight from 'lucide-react-native/icons/arrow-left-right';
 import Banknote from 'lucide-react-native/icons/banknote';
 import Bus from 'lucide-react-native/icons/bus';
 import Camera from 'lucide-react-native/icons/camera';
+import CameraOff from 'lucide-react-native/icons/camera-off';
 import CalendarClock from 'lucide-react-native/icons/calendar-clock';
 import Calendar from 'lucide-react-native/icons/calendar';
 import ChartCandlestick from 'lucide-react-native/icons/chart-candlestick';
@@ -44,6 +45,8 @@ import ListChecks from 'lucide-react-native/icons/list-checks';
 import LoaderCircle from 'lucide-react-native/icons/loader-circle';
 import LockKeyhole from 'lucide-react-native/icons/lock-keyhole';
 import LockOpen from 'lucide-react-native/icons/lock-open';
+import Lock from 'lucide-react-native/icons/lock';
+import Nfc from 'lucide-react-native/icons/nfc';
 import PiggyBank from 'lucide-react-native/icons/piggy-bank';
 import Plus from 'lucide-react-native/icons/plus';
 import ReceiptText from 'lucide-react-native/icons/receipt-text';
@@ -99,6 +102,7 @@ export const ICONS = {
   banknote: Banknote,
   bus: Bus,
   camera: Camera,
+  'camera-off': CameraOff,
   'calendar-clock': CalendarClock,
   calendar: Calendar,
   'chart-candlestick': ChartCandlestick,
@@ -135,6 +139,8 @@ export const ICONS = {
   'loader-circle': LoaderCircle,
   'lock-keyhole': LockKeyhole,
   'lock-open': LockOpen,
+  lock: Lock,
+  nfc: Nfc,
   'piggy-bank': PiggyBank,
   plus: Plus,
   'receipt-text': ReceiptText,

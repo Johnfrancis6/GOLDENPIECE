@@ -39,6 +39,7 @@ export default function SettingsRoute() {
           unlock: unlockChoiceOf(st.security?.plan.unlock), unlockOptions: unlockOptions(level), hasPin: !!st.pin,
           lockDelayS: view.lockDelayS, devicesCount: view.devicesCount, notif: view.notif, muted: view.muted,
           showAmounts: view.showAmounts, thresholdPct: view.thresholdPct, questionnaire: questionnaireDone(boot?.questionnaire),
+          card: boot?.card ?? null,
           consents, version: APP_VERSION,
         }}
         a={{
@@ -66,6 +67,7 @@ export default function SettingsRoute() {
           onBudgets: () => router.navigate({ pathname: '/spending', params: { section: 'budgets' } }),
           onThreshold: actions.setThreshold,
           onQuestionnaire: () => router.push('/questionnaire'),
+          onCard: () => router.push('/card'),
           onHistory: () => router.push('/alerts/history'),
           onConsent: actions.setConsent,
           onTour: () => router.push('/tour'),

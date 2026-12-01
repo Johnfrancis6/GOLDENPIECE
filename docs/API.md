@@ -40,8 +40,8 @@ types, written in build session B1).
 | Sign-up | Supabase Auth `signUp(email, password)` → e-mail OTP → `verifyOtp` | | session | — |
 | Device registration | `api.register_device` | `{p_device_id, label, platform, os_version, app_version, security_level, unlock_method}` | `{new_device: bool}` (writes `new_device` event) | 0.1 KB |
 | Consents | `api.record_consents` | `[{kind, granted, text_version}]` | `{ok}` | 0.1 KB |
-| Card scan | `api.save_card` | `{bin6, last4, brand, source}` | `{bank: {id, name} | null, banks_for_country: [{id,name}]}` | 0.5 KB |
-| Pick bank | `api.set_card_bank` | `{bank_id}` | `{ok}` | 0.1 KB |
+| Card scan | `api.save_card` | `{bin6, last4, brand, source}` | `{bank: {id, name} | null, brand, banks_for_country: [{id,name}]}` — one card per user (upsert); bank and brand from `ref.card_bins` when the BIN is known; fictitious banks of the profile country; 20/hour; `card.format` / `card.brand` / `card.source` (400) (**B8.9**) | 0.5 KB |
+| Pick bank | `api.set_card_bank` | `{bank_id}` | `{ok, bank{id,name}}` — a fictitious bank of the profile country or `bank_demo` ("Autre banque"); `card.none` (404), `card.bank` (400) (**B8.9**) | 0.1 KB |
 | Questionnaire | `api.save_questionnaire` | `{section, answers, version}` | `{risk_profile?}` | 0.1 KB |
 | Link account | Edge `provider-link-start` → `provider-link-complete` | `{institution, scopes}` → `{link_id, approve:true}` | consent descriptor `{institution_name, scopes[], history_days, simulated:true}` → `{accounts:[{id, kind, display_name, currency, balance}]}` | 1 KB |
 | Bootstrap (each login/launch online) | `api.bootstrap(p_etag)` | | `profile{language,country,timezone,ref_currency,risk_profile,hide_amounts_in_push,is_demo}`, `min_version`, `learning{active, days, ops}`, `consents_current[]`, `card{brand,last4,bank_name}`, `devices_count`, `flags{}` | 1.5 KB |

@@ -1815,3 +1815,51 @@ Checks: `npx jest` **231 passed + 1 live skipped** (+2 typed-delete), `tsc`, `ex
 ### Next: B8.9 — Card OCR + close (same branch, plan unchanged)
 
 Start: `cd app && npm ci`; card OCR + bench, APK per ABI ≤ 30 MB (EAS if `EXPO_TOKEN`; `eas init` for `extra.eas.projectId`, B8.6 blocked item), B8 summary in CHAIN_LOG, PR ready, then create **B10.1** on a new branch `build/b10-hardening-release` from this one.
+
+---
+
+## B8.9 — Card OCR (O13a-f) + parser + bench · 2026-12-01 · branch `build/b8-wealth-alerts-push`
+
+Started by the chain prompt (session B8.9). Supabase Management API **200**: one migration applied to `goldenpiece-dev` only.
+
+### Done
+
+| Step | Where | State |
+|---|---|---|
+| 1. **Parser** (ARCHITECTURE §6.3, pure): look-alike letters mapped only in digit context (context spreads along a run of groups: "4lll llll …"), layouts 4-4-4-4 / 4-4-4-4-3 / 4-6-5 / 13-19 contiguous, per line then the whole frame joined, Luhn, payment MII 2-6 only (0/1/7-9 = account numbers, serials), brand from IIN + brand length, 3-of-5 `StableReader`, mask `4111 11•• •••• 1111`, manual format / check, `summarise` → bin6 / last4 / brand, `scrubPan` (Sentry `beforeSend` now drops any 13-19 digit run). Jest **90** (81 synthetic OCR outputs: 66 positives, 15 negatives → 100 %, no false PAN) | `app/src/lib/cardscan.ts`, `app/__tests__/cardscan.test.ts`, `app/src/lib/crash.ts` | done |
+| 2. **Server**: migration `20261211000100_card_scan` — `api.save_card(bin6, last4, brand, source)` (upsert, bank + brand from `ref.card_bins`, banks of the profile country, 20/h) and `api.set_card_bank(bank_id)` (own country or `bank_demo`). pgTAP `card_scan` **14/14** on dev; `schema_guard` 11, `api_skeleton` 22, `rls_core` 75, `account_data` 16 still green | `supabase/migrations/`, `supabase/tests/card_scan.test.sql` | done |
+| 3. **App flow** (entry: S7 › Mes données › "Carte bancaire", value "•• 1111" / "Ajouter"): O13a B19 explanation → O13b B19 camera rationale (OS prompt only here; denied → O13e with "Réglages" when never-ask) → O13c viewfinder (dark, ID-1 frame with brand corners, green when read, "Numéro lu" masked + Confirmer / Corriger, "Saisir à la main" always visible, primary after 20 s) → `save_card` → O13d (bank-card face + M13 sheen) or O13f (B21 card variant, "Autre banque" → demo bank) → O13d. O13e C2 card number (spaced like the card, Luhn on submit). Full PAN held in one module variable, cleared on confirm / leave; screenshots blocked on scan / manual / bench | `app/src/app/card/*`, `app/src/screens/card/CardViews.tsx`, `app/src/state/card.ts`, `app/src/state/cardScan.ts`, `app/src/lib/platform/ocr.ts`, S7 row, i18n FR / EN | done (web preview; **camera untested on a phone**) |
+| 4. **Bench** `/card/bench` (debug only): last 4 of the tested card typed (memory), light Jour / Intérieur / Faible, ✓ + time / ✗ misread / ✗ nothing in 20 s, per-condition count + median; nothing sent or stored. `docs/OCR_BENCH.md` holds the parser results and the device tables | `app/src/app/card/bench.tsx`, `docs/OCR_BENCH.md` | parser recorded; **device runs blocked** (APK + Franco) |
+| 5. Screenshots `docs/screens/b8/b8.9-*.png` (12, quantised): O13a dark, O13b light, O13c scan / timeout EN / found / found 200 %, O13e denied light / invalid, O13f dark, O13d dark / Amex light 200 %, bench. Fixed after review: masked number and card-face bank name truncated at 200 % (now fixed-size, like C4 digits). `node app/scripts/b8-screens.mjs … b8.9` | `app/src/app/gallery/card.tsx`, `app/scripts/b8-screens.mjs` | done |
+
+Checks: `npx jest` **321 passed + 1 live skipped**, `tsc`, `expo lint` clean; API.md rows `save_card` / `set_card_bank`, ARCHITECTURE §6.1 packages updated.
+
+### Decisions [B8.9] (one line each)
+
+- **expo-camera stills + `expo-text-extractor` (ML Kit v2 unbundled)** instead of Vision Camera frame processors: SDK-matched camera, ~0 MB OCR model in the APK (Play services), each still deleted in a `finally`; trade-off ≈ 2-3 frames/s (enough for 3-of-5). ARCHITECTURE §6.1 updated.
+- `@react-native-ml-kit/text-recognition` was rejected: it bundles 5 script models (Latin + CJK + Devanagari), several MB per ABI.
+- Entry point = S7 row "Carte bancaire" (design says "offered later from Home", no exact row drawn); B5 / Home offer left to B10 if wanted.
+- O13c composed (B24): dark full-screen viewfinder whatever the theme, ID-1 ratio frame, orange corners → green when stable; O13d card face uses `colour.bankCard` (dark in both themes) + M13 sheen.
+- O13f is the B21 card variant (banks only, one card, no heading, "Autre banque" → `bank_demo`).
+- The bench compares only the last 4 digits typed by the tester (no digits shown); a correct Luhn read of the wrong card counts ✗.
+- Demo accounts may save a card too (it is the user's own row; demo reset keeps it, as before).
+
+### Blocked
+
+- OCR device bench (test mock-ups + Franco's cards) and the privacy proxy capture: need the APK on the Tecno (B8.10 build, then Franco).
+- Same as B8.6 (EAS project id, FCM V1 key, phone checks).
+
+### Defects open
+
+- Camera path (`/card/scan`, `/card/bench`) is untested on a device; Play services may download the OCR model on first use (first scan slower or failing until then → the 20 s manual offer covers it).
+- Carried from B8.8 and earlier.
+
+### Plan refined (B8.9 was cut, per "Session sizing")
+
+| Part | Steps |
+|---|---|
+| **B8.10 APK + close** | 1. `eas init` → `extra.eas.projectId` (needs `EXPO_TOKEN`; else mark blocked). 2. APK per ABI (EAS `preview` profile or local `expo prebuild` + Gradle split ABIs if the toolchain allows), sizes ≤ 30 MB recorded in `docs/MEASUREMENTS.md`. 3. CHAIN_LOG **B8 summary**, PR ready for review, create **B10.1** on new branch `build/b10-hardening-release`. |
+
+### Next: B8.10 — APK + close (same branch)
+
+Start: `cd app && npm ci`; check `EXPO_TOKEN` (GitHub secret; CI workflow or `eas whoami` here), `eas.json` (create a `preview` profile: APK, `android.buildType: apk`), ABI split for "APK per ABI ≤ 30 MB". New native deps since B8.6: expo-camera, expo-text-extractor, expo-file-system, expo-screen-capture. Then the B8 summary, mark the B8 PR ready, create **B10.1**.

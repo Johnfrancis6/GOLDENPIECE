@@ -277,5 +277,23 @@ if (want('b8.8')) {
   await shot('settings', 'b8.8-s7-delete-en-200', 's=settings&scheme=dark&lang=en&scale=2&open=delete');
 }
 
+if (want('b8.9')) {
+  const S = [
+    ['b8.9-o13a-dark', 'v=intro&scheme=dark'],
+    ['b8.9-o13b-light', 'v=camera&scheme=light'],
+    ['b8.9-o13c-scan', 'v=scan&scheme=dark'],
+    ['b8.9-o13c-timeout-en', 'v=timeout&scheme=dark&lang=en'],
+    ['b8.9-o13c-found', 'v=found&scheme=dark'],
+    ['b8.9-o13c-found-200', 'v=found&scheme=dark&scale=2'],
+    ['b8.9-o13e-denied-light', 'v=denied&scheme=light'],
+    ['b8.9-o13f-bank-dark', 'v=bank&scheme=dark'],
+    ['b8.9-o13d-done-dark', 'v=done&scheme=dark'],
+    ['b8.9-o13d-amex-light-200', 'v=doneAmex&scheme=light&scale=2'],
+    ['b8.9-bench-dark', 'v=bench&scheme=dark'],
+  ];
+  for (const [n, q] of S) await shot('card', n, q);
+  await shot('card', 'b8.9-o13e-invalid', 'v=manual&scheme=dark', async () => { await page.getByRole('button', { name: 'Continuer' }).click(); });
+}
+
 await browser.close();
 if (errors.length) { console.error('page errors:\n' + errors.join('\n')); process.exit(1); }

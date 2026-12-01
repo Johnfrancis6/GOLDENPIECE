@@ -112,6 +112,7 @@ export type Bootstrap = {
   learning: { active: boolean; days: number; ops: number };
   consents_current: { kind: string; granted: boolean; text_version: string; at?: string }[];
   devices_count?: number;
+  card?: { brand: string; last4: string; bank_name: string | null } | null;
   questionnaire: Record<string, { version: number }>;
 };
 export type Home = {

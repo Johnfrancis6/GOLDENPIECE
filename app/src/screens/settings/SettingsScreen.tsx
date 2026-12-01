@@ -48,6 +48,8 @@ export type SettingsView = {
   showAmounts: boolean;
   thresholdPct: number | null;
   questionnaire: number;
+  /** O13 card (bootstrap.card): "•• 1111" or "Ajouter" */
+  card?: { last4: string } | null;
   consents: ConsentRow[];
   version: string;
 };
@@ -73,6 +75,7 @@ export type SettingsActions = {
   onBudgets: () => void;
   onThreshold: (pct: number) => Promise<Result>;
   onQuestionnaire: () => void;
+  onCard?: () => void;
   onHistory: () => void;
   onConsent: (kind: ConsentRow['kind'], granted: boolean) => Promise<Result>;
   onTour: () => void;
@@ -260,6 +263,7 @@ export function SettingsScreen({ v, a, initial }: { v: SettingsView; a: Settings
               onPress={() => { setThErr(null); setThText(String(v.thresholdPct ?? 25)); }} />
           ) : null}
           <Row icon="clipboard-list" title={t('S7.questionnaire')} value={`${v.questionnaire}/4`} chevron onPress={a.onQuestionnaire} />
+          {a.onCard ? <Row icon="credit-card" title={t('S7.card')} value={v.card ? `•• ${v.card.last4}` : t('S7.card.add')} chevron onPress={a.onCard} /> : null}
           <Row icon="history" title={t('S7.history')} chevron onPress={a.onHistory} />
           <Row icon="file-check" title={t('S7.consents')} chevron onPress={() => setConsentsOpen(true)} />
         </Group>
