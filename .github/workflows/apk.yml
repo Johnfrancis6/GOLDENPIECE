@@ -1,0 +1,204 @@
+# Release build (B10.1, ARCHITECTURE §10.4 `apk.yml`, G1 distribution).
+#
+# Builds the signed release: one APK per ABI (sideload, ≤ 30 MB each) and one
+# AAB (all ABIs, for a later Play upload), signed with the **upload keystore**
+# held in GitHub secrets. Then:
+#   - tag `v*`      → GitHub Release with both APKs (fallback install link);
+#   - App Distribution secrets present → APK arm64 sent to the testers
+#     (invite / update e-mail from Firebase).
+#
+# Secrets (never in the repo; Franco keeps the offline copy of the keystore):
+#   ANDROID_UPLOAD_KEYSTORE_B64      base64 of upload.jks
+#   ANDROID_UPLOAD_KEYSTORE_PASSWORD store password
+#   ANDROID_UPLOAD_KEY_ALIAS         key alias (goldenpiece-upload)
+#   ANDROID_UPLOAD_KEY_PASSWORD      key password
+#   FIREBASE_APP_ID                  Android app id (1:…:android:…)
+#   FIREBASE_SERVICE_ACCOUNT_JSON    service account with App Distribution Admin
+#   GOOGLE_SERVICES_JSON             FCM config (B8.10, optional)
+#
+# Without the keystore secrets the build still runs (debug-signed, marked
+# "NOT A RELEASE" in the summary) so the pipeline itself stays checked, but
+# nothing is published.
+name: apk
+
+on:
+  workflow_dispatch:
+    inputs:
+      testers_groups:
+        description: 'Firebase App Distribution groups (comma separated)'
+        default: 'clients'
+      release_notes:
+        description: 'Release notes shown in the invite e-mail'
+        default: ''
+  push:
+    tags: ['v*']
+    branches: ['build/b10-**']
+    paths:
+      - '.github/workflows/apk.yml'
+
+concurrency:
+  group: apk-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+
+env:
+  SENTRY_DISABLE_AUTO_UPLOAD: 'true'
+  CI: '1'
+  # Monotonic version code: every release run is installable over the last.
+  # 1000 + run number keeps codes above the B6-B8 test builds (versionCode 1).
+  APP_VERSION_CODE: ${{ 1000 + github.run_number }}
+
+jobs:
+  build:
+    name: signed release (${{ matrix.kind }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - kind: apk-arm64
+            task: assembleRelease
+            abis: arm64-v8a
+            tag: arm64
+          - kind: apk-armv7
+            task: assembleRelease
+            abis: armeabi-v7a
+            tag: armv7
+          - kind: aab
+            task: bundleRelease
+            abis: arm64-v8a,armeabi-v7a
+            tag: aab
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    defaults:
+      run:
+        working-directory: app
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: gradle/actions/setup-gradle@v5
+      - run: npm ci --no-audit --no-fund
+      - name: Version from tag
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: echo "APP_VERSION=${GITHUB_REF_NAME#v}" >> "$GITHUB_ENV"
+      - name: FCM config (google-services.json from secret, if set)
+        env:
+          GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
+        run: |
+          if [ -n "$GOOGLE_SERVICES_JSON" ]; then
+            printf '%s' "$GOOGLE_SERVICES_JSON" > google-services.json
+            echo "GOOGLE_SERVICES_FILE=./google-services.json" >> "$GITHUB_ENV"
+          else
+            echo "FCM: GOOGLE_SERVICES_JSON missing (push token cannot be minted)" >> "$GITHUB_STEP_SUMMARY"
+          fi
+      - name: Upload keystore (from secrets, if set)
+        env:
+          KS_B64: ${{ secrets.ANDROID_UPLOAD_KEYSTORE_B64 }}
+          KS_PASS: ${{ secrets.ANDROID_UPLOAD_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_UPLOAD_KEY_ALIAS }}
+          KEY_PASS: ${{ secrets.ANDROID_UPLOAD_KEY_PASSWORD }}
+        run: |
+          if [ -n "$KS_B64" ] && [ -n "$KS_PASS" ] && [ -n "$KEY_ALIAS" ] && [ -n "$KEY_PASS" ]; then
+            ks="$RUNNER_TEMP/upload.jks"
+            printf '%s' "$KS_B64" | base64 -d > "$ks"
+            # AGP "injected signing" properties override the template's debug
+            # signing for this build only; nothing is written to the project.
+            {
+              echo "SIGN_ARGS=-Pandroid.injected.signing.store.file=$ks -Pandroid.injected.signing.store.password=$KS_PASS -Pandroid.injected.signing.key.alias=$KEY_ALIAS -Pandroid.injected.signing.key.password=$KEY_PASS"
+              echo "SIGNED=1"
+            } >> "$GITHUB_ENV"
+            echo "Signing: upload keystore (alias $KEY_ALIAS)" >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "SIGNED=0" >> "$GITHUB_ENV"
+            echo "::warning::Upload keystore secrets missing: debug-signed build, NOT A RELEASE (nothing published)"
+            echo "Signing: **debug key — NOT A RELEASE** (keystore secrets missing)" >> "$GITHUB_STEP_SUMMARY"
+          fi
+      - name: Prebuild (android)
+        run: npx expo prebuild -p android --no-install --clean
+      - name: Gradle ${{ matrix.task }}
+        working-directory: app/android
+        run: ./gradlew ${{ matrix.task }} -PreactNativeArchitectures=${{ matrix.abis }} $SIGN_ARGS --no-daemon
+      - name: Collect output
+        run: |
+          sha=$(git rev-parse --short HEAD)
+          mkdir -p ../out
+          if [ "${{ matrix.task }}" = bundleRelease ]; then
+            src=android/app/build/outputs/bundle/release/app-release.aab
+            dst="../out/goldenpiece-${APP_VERSION_CODE}-${sha}.aab"
+          else
+            src=android/app/build/outputs/apk/release/app-release.apk
+            dst="../out/goldenpiece-${APP_VERSION_CODE}-${sha}-${{ matrix.tag }}.apk"
+          fi
+          cp "$src" "$dst"
+          bytes=$(stat -c %s "$dst")
+          mb=$(awk "BEGIN{printf \"%.1f\", $bytes/1048576}")
+          echo "SIZE ${{ matrix.kind }} ${bytes} bytes (${mb} MB)"
+          echo "${{ matrix.kind }}: ${bytes} bytes (${mb} MB), versionCode ${APP_VERSION_CODE}" >> "$GITHUB_STEP_SUMMARY"
+          if [ "${{ matrix.task }}" = assembleRelease ]; then
+            # Signature check: which certificate signed the APK.
+            bt=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+            "$bt/apksigner" verify --print-certs "$dst" | grep -E 'Signer #1 certificate (DN|SHA-256)' | tee -a "$GITHUB_STEP_SUMMARY"
+            if [ "$bytes" -gt 31457280 ]; then echo "::error::APK over 30 MB"; exit 1; fi
+          fi
+      - uses: actions/upload-artifact@v5
+        with:
+          name: goldenpiece-release-${{ matrix.tag }}
+          path: out/*
+          retention-days: 30
+
+  publish:
+    name: publish (GitHub Release, App Distribution)
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/download-artifact@v5
+        with:
+          pattern: goldenpiece-release-*
+          path: out
+          merge-multiple: true
+      - name: Signed?
+        id: signed
+        env:
+          KS_B64: ${{ secrets.ANDROID_UPLOAD_KEYSTORE_B64 }}
+        run: |
+          ls -l out
+          if [ -n "$KS_B64" ]; then echo "ok=1" >> "$GITHUB_OUTPUT"; else echo "ok=0" >> "$GITHUB_OUTPUT"; echo "Not signed with the upload key: nothing published" >> "$GITHUB_STEP_SUMMARY"; fi
+      - name: GitHub Release (tags only)
+        if: steps.signed.outputs.ok == '1' && startsWith(github.ref, 'refs/tags/v')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" out/*.apk \
+            --repo "$GITHUB_REPOSITORY" --prerelease \
+            --title "GOLDENPIECE $GITHUB_REF_NAME" \
+            --notes "Release candidate. Install: download goldenpiece-…-arm64.apk on the phone (armv7 for older 32-bit phones), open it, allow 'install unknown apps'. Same build as the Firebase App Distribution invite."
+          echo "GitHub Release $GITHUB_REF_NAME created" >> "$GITHUB_STEP_SUMMARY"
+      - name: Firebase App Distribution
+        if: steps.signed.outputs.ok == '1'
+        env:
+          FIREBASE_APP_ID: ${{ secrets.FIREBASE_APP_ID }}
+          SA_JSON: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_JSON }}
+          GROUPS: ${{ github.event.inputs.testers_groups || 'clients' }}
+          NOTES: ${{ github.event.inputs.release_notes }}
+        run: |
+          if [ -z "$FIREBASE_APP_ID" ] || [ -z "$SA_JSON" ]; then
+            echo "App Distribution: FIREBASE_APP_ID / FIREBASE_SERVICE_ACCOUNT_JSON missing — skipped" >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          printf '%s' "$SA_JSON" > "$RUNNER_TEMP/sa.json"
+          export GOOGLE_APPLICATION_CREDENTIALS="$RUNNER_TEMP/sa.json"
+          apk=$(ls out/*-arm64.apk | head -1)
+          [ -n "$NOTES" ] || NOTES="GOLDENPIECE ${GITHUB_REF_NAME} (versionCode $((1000 + GITHUB_RUN_NUMBER)), ${GITHUB_SHA::7})"
+          npx --yes firebase-tools@15.36.0 appdistribution:distribute "$apk" \
+            --app "$FIREBASE_APP_ID" --groups "$GROUPS" --release-notes "$NOTES"
+          echo "App Distribution: $(basename "$apk") sent to groups: $GROUPS" >> "$GITHUB_STEP_SUMMARY"
