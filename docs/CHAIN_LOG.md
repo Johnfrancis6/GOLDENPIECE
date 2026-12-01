@@ -1921,3 +1921,55 @@ Open for B10 / Franco: phone checks listed in each part (DEVICE_TEST), push secr
 ### Next: B10.1 — new branch `build/b10-hardening-release` from `build/b8-wealth-alerts-push`
 
 B10.1 writes "Plan by block and step — B10" (BUILD_PLAN B10 scope: performance pass on the Tecno, TalkBack + Accessibility Scanner, Maestro flows, legal texts FR/EN, APK pipeline + Firebase App Distribution, OTA channel, UptimeRobot, promote to demo, demo personas reset, client test script) then builds its first part. Start: `cd app && npm ci`; read BUILD_PLAN §2 B10, `docs/MEASUREMENTS.md`, `docs/DEVICE_TEST.md`, the open defects of B6-B8 in this file; the `android` workflow already produces both APKs (B10 adds the upload keystore, AAB, App Distribution). Open a draft PR for B10.
+
+---
+
+## Plan by block and step — B10 (Hardening and release)
+
+Branch `build/b10-hardening-release` (from `build/b8-wealth-alerts-push`), one draft PR to `main`. Scope = BUILD_PLAN §2 B10. Items that need the Tecno are written as phone scripts in `docs/DEVICE_TEST.md` and measured by Franco; the chain measures what CI / web / dev can measure.
+
+| Part | Steps |
+|---|---|
+| **B10.1 Release pipeline** | 1. This plan + draft PR. 2. `apk.yml`: signed release (upload keystore from secrets) — APK per ABI ≤ 30 MB + AAB, monotonic `versionCode`, GitHub Release on `v*` tags, Firebase App Distribution to group `clients`. 3. Upload keystore created, offline copy for Franco, secrets asked. |
+| **B10.2 OTA + monitoring** | 1. `expo-updates` (runtime version = app version, channel `demo` / `dev`), `ota.yml` (`eas update`, manual), update check on start; min-version blocking screen re-checked. 2. UptimeRobot: `health` monitors (dev, demo, dashboard) — by API if Franco gives a key, else steps in SETUP. 3. Fix the nightly batch HTTP 500 (`load_users` id list, B6 defect) + `market_report(3)` re-check. |
+| **B10.3 Performance pass** | 1. JS bundle: gallery / bench / dev routes out of release, unused imports; bundle size before/after. 2. Drop ML Kit barcode (≈ 3 MB) in Gradle; APK sizes. 3. Payloads: 1Y `get_asset` ≈ 23 KB → weekly points; export link 15 min → shorter / no-cache. 4. `MEASUREMENTS.md`: all TECH_ANALYSIS §6 rows (measured / to measure on the Tecno with the DEVICE_TEST line). |
+| **B10.4 Accessibility pass** | 1. Static audit: every Pressable has role + label, touch targets ≥ 48 dp, images labelled / hidden (jest test over the screens). 2. 200 % font + contrast spot checks on web renders; fixes. 3. TalkBack + Accessibility Scanner script in DEVICE_TEST. |
+| **B10.5 Maestro flows** | 1. `app/.maestro/` flows: tour, demo start → Home, link account, answer an alert, settings lock. 2. `e2e.yml` (manual): emulator (KVM) + release APK + Maestro; first run recorded. |
+| **B10.6 Legal FR/EN** | 1. Final CGU, privacy policy, legal notice, data attributions (G13) FR/EN, `legal_texts` version `1.0` (migration + pgTAP), re-consent flow if the version changed. 2. "Installer hors Play Store" page text. |
+| **B10.7 Promote to demo** | 1. `promote-demo.yml` (manual, GitHub Environment `demo` with approval): migrations + functions → `goldenpiece-demo`. 2. Dashboard production build (`_headers` for demo). 3. Demo personas reset (`account-demo-reset`) + cleanup check. Needs the `goldenpiece-demo` project + a token scoped to it (Franco) — else blocked, release stays on dev. |
+| **B10.8 Release + final report** | 1. Client test script "parcours de démo" (FR) in `docs/`. 2. Tag `v1.0.0-rc1` → release run → invite e-mail. 3. Final report in CHAIN_LOG, PR ready, message Franco in French (RC to install on the Tecno, test script). End of the chain. |
+
+---
+
+## B10.1 — Release pipeline (signed APK / AAB, App Distribution) · 2026-12-01 · branch `build/b10-hardening-release`
+
+Started by the chain prompt (session B10.1). No Supabase change.
+
+### Done
+
+| Step | Where | State |
+|---|---|---|
+| 1. Plan by block and step — B10 (above); draft PR to `main` | `docs/CHAIN_LOG.md` | done |
+| 2. **Release workflow `apk`** (manual with testers groups + notes, `v*` tags, and push on `build/b10-**` when the workflow changes): matrix APK arm64 / APK armv7 / AAB; signing by AGP injected properties from secrets `ANDROID_UPLOAD_KEYSTORE_B64`, `…_KEYSTORE_PASSWORD`, `…_KEY_ALIAS`, `…_KEY_PASSWORD` (nothing written to the project); `apksigner` prints the signer in the summary; APK > 30 MB fails; `versionCode` = 1000 + run number, `version` from the tag (`app.config.js`, jest 3/3). Publish job: GitHub Release (pre-release, both APKs) on tags; Firebase App Distribution (`firebase-tools@15.36.0`, arm64 APK, group `clients`) when `FIREBASE_APP_ID` + `FIREBASE_SERVICE_ACCOUNT_JSON` are set. Without the keystore secrets: debug-signed, "NOT A RELEASE", nothing published | `.github/workflows/apk.yml`, `app/app.config.js`, `app/__tests__/appConfig.test.ts` | done (first run: see Measured) |
+| 3. **Upload keystore** created (PKCS12, RSA 4096, alias `goldenpiece-upload`, valid to 2054, cert SHA-256 `4E:30:1E:4F:…:3C:3F:A0`). Offline copy + the 4 secret values put in Franco's Google Drive, private folder "GOLDENPIECE — clé Android (privé)" (file "LISEZ-MOI — secrets GitHub (privé).txt"; the keystore is its base64 line). Never in the repo or the chat | Drive | done; GitHub secrets → Franco (blocked below) |
+
+### Decisions [B10.1] (one line each)
+
+- Release built by the GitHub Gradle pipeline (same as B6-B8 `android`), not EAS Build: no build quota; EAS stays for OTA (B10.2).
+- Sessions cannot write GitHub secrets (proxy refuses `actions/secrets`), so the keystore is generated by the session and Franco pastes 4 secrets; his Drive holds the offline copy the checklist asks for.
+- `versionCode` 1000 + run number: above every earlier test APK (versionCode 1), so the release installs over a test build after uninstalling the debug-signed one (different signature).
+- App Distribution sends the arm64 APK only (the Tecno is arm64); armv7 stays on the GitHub Release.
+- The `android` workflow (test APKs on every app push) is kept unchanged.
+
+### Blocked
+
+- **GitHub secrets for signing** (Franco): the 4 `ANDROID_UPLOAD_*` values from the Drive note. Until then `apk` runs build debug-signed and publish nothing.
+- **App Distribution** (Franco): secrets `FIREBASE_APP_ID` (Firebase → Project settings → Your apps → Android `com.goldenpiece.app` → App ID `1:…:android:…`) and `FIREBASE_SERVICE_ACCOUNT_JSON` (a service-account key with role "Firebase App Distribution Admin"; the FCM key may work if it has it), tester group `clients` with his e-mail (Firebase → App Distribution → Testers & Groups). Asked in French at the end of this part.
+
+### Defects open
+
+- Carried from B8 (see B8.10 / B8 summary): ML Kit barcode ≈ 3 MB, JS bundle 5.9 MB, 1Y `get_asset` ≈ 23 KB, export link cache, nightly batch HTTP 500 on many demo users, G1 draw-on / morph, G7 points, offline-created holdings without row, no delete for property / debt, L5, push secrets.
+
+### Next: B10.2 — OTA + monitoring (same branch, plan above)
+
+Start: `cd app && npm ci`; `npx expo install expo-updates`; `updates.url` = `https://u.expo.dev/0a649917-07f7-4575-87f0-bf73b224199f`, `runtimeVersion` policy `appVersion`, channel set at build time (`apk.yml` → `demo`, `android.yml` → `dev`) via `app.config.js`; `ota.yml` with `EXPO_TOKEN`. Then UptimeRobot (SETUP steps or API key from Franco) and the nightly batch fix (`batch/` `pipeline.load_users`).

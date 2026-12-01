@@ -46,9 +46,6 @@ permissions:
 env:
   SENTRY_DISABLE_AUTO_UPLOAD: 'true'
   CI: '1'
-  # Monotonic version code: every release run is installable over the last.
-  # 1000 + run number keeps codes above the B6-B8 test builds (versionCode 1).
-  APP_VERSION_CODE: ${{ 1000 + github.run_number }}
 
 jobs:
   build:
@@ -87,6 +84,10 @@ jobs:
           java-version: 17
       - uses: gradle/actions/setup-gradle@v5
       - run: npm ci --no-audit --no-fund
+      - name: Version code
+        # Monotonic: every release run installs over the last. 1000 + run
+        # number keeps codes above the B6-B8 test builds (versionCode 1).
+        run: echo "APP_VERSION_CODE=$((1000 + GITHUB_RUN_NUMBER))" >> "$GITHUB_ENV"
       - name: Version from tag
         if: startsWith(github.ref, 'refs/tags/v')
         run: echo "APP_VERSION=${GITHUB_REF_NAME#v}" >> "$GITHUB_ENV"
