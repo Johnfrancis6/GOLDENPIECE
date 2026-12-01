@@ -265,9 +265,11 @@ create table ref.categories (                                 -- default tree, F
   icon text not null, is_fixed_charge boolean not null default false,
   is_income boolean not null default false, sort int not null
 );
-create table core.user_categories (                           -- user-added sub-categories / renames
+create table core.user_categories (                           -- user categories: top level or sub-categories
   id uuid primary key, user_id uuid not null references core.profiles on delete cascade,
-  parent_id text not null, name text not null, icon text, hidden boolean not null default false,
+  parent_id text,                                             -- B7.4: null (top level) | ref id | 'u:<uuid>' of a top-level one
+  name text not null, icon text,                              -- icon = C21 badge key
+  hidden boolean not null default false,
   row_version int not null default 1, updated_at timestamptz not null default now()
 );
 create table core.cat_rules (                                 -- user rules (+ global keyword rules with user_id null)
@@ -288,7 +290,7 @@ create table core.budgets (
   row_version int not null default 1, updated_at timestamptz not null default now(),
   unique (user_id, category_id, month)
 );
--- api.budget_status view: spent this month per budget (SQL, user TZ month boundaries)
+-- B7.5: core.budget_status(user, month) = spent per budget from core.spending_data (S5 definitions); core.check_budgets raises 80 / 100 % alerts (API.md §2.6)
 ```
 
 ### 2.5 Market (`mkt`)

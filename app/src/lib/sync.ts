@@ -7,6 +7,9 @@
  */
 import type { Db } from './db/types';
 import { uuidv7 } from './uuid';
+import { PAGE, buildTxQuery, matchesQuery, type TxFilters } from './txlist';
+import { CategoryStore } from './catstore';
+import { BudgetStore } from './budgets';
 
 export class ApiError extends Error {
   constructor(public code: string, public messageKey: string, public status: number, public retryAfterS?: number) {
@@ -32,6 +35,8 @@ type ServerTx = Omit<TxRow, 'amount_minor' | 'currency'> & { amount: { m: number
 export const BACKOFF_S = [2, 8, 30, 120];
 export const OUTBOX_CAP = 500;
 export const BATCH = 20;
+/** apply_mutations answer for an RPC the server does not route yet: parked, not dropped. */
+export const PARK_REASON = 'mutations.unknown_rpc';
 export const CACHE_CAP_BYTES = 5 * 1024 * 1024;
 /** Re-read this much before the stored cursor: rows committed late with an
  * older updated_at are not missed (upserts make the overlap harmless). */
@@ -64,7 +69,38 @@ export class SyncEngine {
   private listeners = new Set<(e: ReplayEvent) => void>();
   private replaying: Promise<number> | null = null;
 
+  private localListeners = new Set<() => void>();
+  private cats: CategoryStore | null = null;
+  private buds: BudgetStore | null = null;
+  /** Bumped by every local write the lists show (category changes, rules): screens re-read. */
+  localVersion = 0;
+
   constructor(private db: Db, private rpc: Rpc, private now: () => number = Date.now) {}
+
+  /** The local database, for read-only screen queries (S5 spending, B7.3). */
+  get local(): Db {
+    return this.db;
+  }
+
+  get budgets(): BudgetStore {
+    if (!this.buds) this.buds = new BudgetStore(this.db, this);
+    return this.buds;
+  }
+
+  get categories(): CategoryStore {
+    if (!this.cats) this.cats = new CategoryStore(this.db, this, this.now);
+    return this.cats;
+  }
+
+  onLocal(fn: () => void): () => void {
+    this.localListeners.add(fn);
+    return () => { this.localListeners.delete(fn); };
+  }
+
+  touch(): void {
+    this.localVersion++;
+    for (const l of this.localListeners) l();
+  }
 
   onReplay(fn: (e: ReplayEvent) => void): () => void {
     this.listeners.add(fn);
@@ -137,6 +173,8 @@ export class SyncEngine {
               x.id, x.account_id, x.booking_ts, x.status, x.cdt_dbt_ind, Number(x.amount.m), x.amount.c, x.amount_ref,
               x.label, x.cp_name, x.category_id, x.category_source, x.op_type, x.alert_id, x.row_version, x.updated_at);
           }
+          // category changes still queued in the outbox stay visible (B7.2)
+          await this.overlayPending();
           // the cursor only moves forward with the rows it covers (crash-safe)
           await this.saveCursor(r.next_cursor);
         });
@@ -156,7 +194,15 @@ export class SyncEngine {
   }
 
   /** After a demo reset the server rows are new: start over. */
+  /** Local category changes not yet applied by the server win over synced rows. */
+  async overlayPending(): Promise<void> {
+    await this.db.runAsync(
+      `update transactions set category_id = (select p.category_id from tx_pending p where p.tx_id = transactions.id),
+         category_source = 'user' where id in (select tx_id from tx_pending)`);
+  }
+
   async resetTransactions(): Promise<void> {
+    await this.db.runAsync('delete from tx_pending');
     await this.db.runAsync('delete from transactions');
     await this.db.runAsync("delete from sync_state where stream = 'tx'");
   }
@@ -164,6 +210,16 @@ export class SyncEngine {
   async recentTransactions(limit = 3): Promise<TxRow[]> {
     return this.db.getAllAsync<TxRow>(
       "select * from transactions where status <> 'RJCT' order by booking_ts desc, id desc limit ?", limit);
+  }
+
+  /**
+   * A2 list page on the local cache. `offset` counts SQL rows scanned (the
+   * accent-insensitive search re-checks rows in JS), so pages never skip rows.
+   */
+  async queryTransactions(f: TxFilters, now: Date, tz: string, offset = 0, limit = PAGE): Promise<{ rows: TxRow[]; next: number; end: boolean }> {
+    const { sql, params } = buildTxQuery(f, now, tz, limit, offset);
+    const got = await this.db.getAllAsync<TxRow>(sql, ...params);
+    return { rows: got.filter((r) => matchesQuery(r, f.q)), next: offset + got.length, end: got.length < limit };
   }
 
   async lastSyncAt(): Promise<number | null> {
@@ -228,6 +284,12 @@ export class SyncEngine {
         if (!it) continue;
         byId.delete(r.client_id);
         settled++;
+        if (r.status === 'rejected' && r.reason_key === PARK_REASON) {
+          // the server does not know this mutation yet (app newer than the API): keep it, retry at next app open
+          await this.db.runAsync('update outbox set attempts = attempts + 1, next_at = ? where client_id = ?', Number.MAX_SAFE_INTEGER, r.client_id);
+          continue;
+        }
+        await this.settleLocal(r.client_id, r.status === 'applied' || r.status === 'duplicate');
         if (r.status === 'applied' || r.status === 'duplicate') {
           await this.discard(r.client_id);
           this.emit({ kind: 'applied', client_id: r.client_id, rpc: it.rpc });
@@ -249,6 +311,18 @@ export class SyncEngine {
         }
       }
     }
+  }
+
+  /** Outbox item answered: its local category overlay ends; refused or conflicting → old category back until the next sync. */
+  private async settleLocal(clientId: string, applied: boolean): Promise<void> {
+    if (!applied) {
+      await this.db.runAsync(
+        `update transactions set category_id = (select p.old_category_id from tx_pending p where p.tx_id = transactions.id),
+           category_source = coalesce((select p.old_source from tx_pending p where p.tx_id = transactions.id), 'none')
+         where id in (select tx_id from tx_pending where client_id = ?)`, clientId);
+    }
+    const r = await this.db.runAsync('delete from tx_pending where client_id = ?', clientId);
+    if (!applied && r.changes > 0) this.touch();
   }
 
   private emit(e: ReplayEvent) {

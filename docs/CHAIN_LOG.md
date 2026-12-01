@@ -1071,3 +1071,353 @@ Supabase: B7.1-B7.5 are app-side; any RPC/migration they need waits for blocked 
 ### Next: B7.1 — Accounts (new branch `build/b7-accounts-spending-markets` from `build/b9-bank-dashboard`)
 
 Start: `cd app && npm ci`; read `design/screens/s5-spending.md`, `design/blocks/b21-institution-picker.md`, `b19-step-screen.md`, the S3 delegation note in `design/HANDOFF.md` (D10), and `docs/API.md` (accounts / transactions RPCs). B6's web-preview screenshot helper and gallery are in `app/src/app/gallery`.
+
+### B9.5 addendum — after Franco renewed the secrets (2026-11-30, 18:35 UTC)
+
+- `CLOUDFLARE_API_TOKEN` added → workflow `dashboard-pages` run 46484820442: **deployed** → https://dev.goldenpiece-dashboard.pages.dev (deployment b4e90ead). e2e step failed only because `ubuntu-latest` is now 26.04 and Playwright 1.57 has no Chromium for it → job pinned to `ubuntu-24.04`.
+- e2e part A run from the session **against the deployed site: 11/11 passed** (SPA fallback, CSP, X-Frame-Options, nosniff, HSTS, `/legal` texts 3.5 s cold, guard on 3 routes, no CSP violation, no console error).
+- GitHub secret `SUPABASE_ACCESS_TOKEN` renewed → the failed push run of `batch-nightly` (46479000394) re-run: **success** — the chunked `load_users` ran live on dev. Blocked item 1 lifted for CI.
+- Session proxy token for `api.supabase.com`: this session still gets 401 (the proxy may only pick the new value up in a new session). B7.1 checks it first; if still 401 it tells Franco once.
+- Still open: e2e part B (analyst login) in CI needs `ANALYST_*` secrets (optional, blocked item 3).
+
+---
+
+## B7.1 — Accounts · 2026-11-30 · branch `build/b7-accounts-spending-markets`
+
+Started by B9.5's hand-over prompt. Supabase Management token still `401` (blocked item 1 of B9.5): no migration, no new RPC; the part uses the RPCs and Edge functions already on dev.
+
+### Done
+
+| Step | Where | State |
+|---|---|---|
+| 1. **Comptes tab (A1)**: header (titleScreen + eye + "+"), B1-structure hero without glow ("Total des comptes" + C14 "simulation" + "Démo", amountHero total, "4 comptes · Mis à jour il y a 4 min"), groups bank → momo → card → broker (heading 15/22 + group total when > 1 account), C7 list cards of C6 rows (C21 monogram, institution or kind subtitle, C5 balance, "≈ … F" line for a foreign-currency account), then "Toutes les opérations" + "Relier un compte"; C18 skeleton, C19 empty / failed, C8 banners, hidden amounts, pull-to-refresh → Edge `provider-sync` then refresh | `src/screens/accounts/AccountsScreen.tsx`, `src/app/(tabs)/accounts.tsx`, `src/lib/accounts.ts` | done |
+| 2. **Link flow**: O15a B21 picker (bundled fictitious lists per country, `src/data/institutions.json` = mirror of `ref.operators/banks`; search pill above 8; "Autre banque" → `bank_demo`; already linked → opens that account), O15b consent (B19 + B20-style key-value card: source + "Compte fictif (simulation)", what is shared, history), O15c linking (B19 loading button) → done (linked accounts card, "Voir mes comptes" → refresh + back to the tab) / failed (offline, too many, already answered, generic) with "Réessayer"; pure reducer `linkReducer` (offline after "Autoriser" → re-consent on the same link; refusal → new link). Home "Ajouter un compte", account cards and "Voir tout" now open these screens | `src/app/account/link.tsx`, `consent.tsx`, `src/screens/accounts/LinkPieces.tsx` | done; **live on dev** (below) |
+| 3. **Account detail (A2)**: summary (C21 56, institution · kind, "simulation", amountLarge balance), FlashList 2.3 (`@shopify/flash-list`, added with `expo install`) over the local SQLite cache, one C7 card per local day, **sticky day headers** ("Aujourd'hui" / "Hier" / "mar. 24 nov." + day in/out totals), B3 rows (category badge or payee monogram, "catégorie · HH:MM", C14 "En attente" (PDNG) / "Alerte" (alert) tags, signed amount), 50 rows per page, re-query at the same depth when a sync writes rows, C18 skeletons until the first sync. `/account/all` = every account | `src/screens/accounts/AccountDetail.tsx`, `TxRowView.tsx`, `src/app/account/[id].tsx`, `SyncEngine.queryTransactions` | done |
+| 4. **Search + filters (B17 composed)**: C2 search pill (accent-insensitive: SQL LIKE superset + JS fold check, 200 ms debounce), one scrolling row of C13 chips — Entrées / Sorties (toggles), Période (sheet: 7 j, 30 j, 3 mois, 12 mois, in local days of the user's zone), Catégorie (tall sheet, multi, parent matches children, "Non classé"), Montant (sheet, bands on the reference amount) — "Tout effacer"; no-match C19 | `src/screens/accounts/TxFilters.tsx`, `src/lib/txlist.ts`, `src/ui/Chips.tsx` (C13 `Chip`, C14 `Tag`) | done |
+| 5. **1,000-row fixture + perf entry**: seeded fixture (fictitious payees) in an in-memory SQLite through the real `SyncEngine` query, gallery `/gallery/accounts?v=…` for every state; `scripts/b7-screens.mjs` (screenshots + web scroll timing); DEVICE_TEST #6 (adb `gfxinfo` janky frames) and #7 (link timing, offline) | `src/dev/fixtures.ts`, `src/app/gallery/accounts.tsx`, `docs/DEVICE_TEST.md` | done; **phone run blocked (no phone in the chain)** |
+
+Checks: `npx jest` **98 passed** (+23: groups, institutions per country, search, link reducer, filters on node:sqlite, 1,000-row paging without loss, periods in two zones, day headers, day labels); `npx tsc --noEmit` clean; `npx expo lint` clean.
+Screenshots (360 × 800, scale 1, quantised, from `expo export -p web`): `docs/screens/b7/b7.1-*.png` — A1 dark / light / 200 % / hidden / loading / empty, O15a dark / light, O15b dark / light 200 %, O15c linking / done / failed, A2 detail dark / light / 200 %, all accounts, filtered, period sheet, no match.
+
+### Measured (2026-11-30)
+
+- **Live link on dev** (anonymous demo Awa, Edge functions with the user JWT): `provider-link-start` 1.0 s; `provider-link-complete` (Savane Pay, first full sync) **5.9 s, 447 operations**; answering the same link again → `409 link.not_pending` (app: "Ce compte est peut-être déjà relié" + "Voir mes comptes"); `get_home` then lists 4 accounts.
+- 1,000-row list, web production build in this container's Chromium (not the Tecno): 400 frames of programmatic scrolling to the end, **1.8 % frames > 25 ms**, 57 rows in the DOM (recycling). Phone: DEVICE_TEST #6.
+
+### Decisions [B7.1] (one line each, delegated D10 / B24)
+
+- A1 hero = sum of **account** balances (not net worth, which stays on Home's card); B1 structure without glow (B1 §6 "same structure without glow for P1 totals").
+- Groups ordered bank → mobile money → card → broker; inside a group the largest balance first; group total only when the group has ≥ 2 accounts.
+- Account rows have no chevron (C6 rule: chevrons only for settings rows; B21 rows have none either); the "Toutes les opérations" row keeps one (opens a list page).
+- Row subtitle: institution name when the account has its own name ("Compte courant · Banque Baobab"), else the kind.
+- "simulation" C14 neutral tag next to the hero label and in A2's summary (every account is simulated in the prototype), not on each row.
+- A country without its own fictitious institutions (diaspora, other African countries) sees every operator and bank in B21.
+- O15b composed as B19 (icon `link`) + a B20-style key-value card; the decline is a B19 text button "Refuser" (revokes the pending link, toast "Aucun compte relié").
+- B3 rows: fixed 64 dp up to 130 % font (FlashList recycling, B21 §8 rule); at 200 % names truncate to one line (amount always whole). The summary, headers and filters still scale to 200 %.
+- Day headers show totals without words ("+10 500 F  −23 150 F", gain colour for money in); words are in the TalkBack label.
+- Amount bands compare the reference-currency amount (F CFA): "< 10 000", "10 000-100 000", "> 100 000".
+- Screens pushed on the root stack read the tabs' data through `useSharedData()` (a store published by `DataProvider`), not a second provider.
+- Gallery and screenshots use `expo export` (production): the dev overlay shows a harmless FlashList-on-web warning (`collapsable` DOM attribute).
+
+### Blocked
+
+- `api.list_accounts` (masked numbers, `last_sync_at`, per-account sync error, > 8 accounts) and per-account "Synchronisation impossible" rows: need a migration → Supabase token (B9.5 blocked 1). A1 uses `get_home.accounts` (≤ 8, enough for the 8-link cap).
+- Phone measurements (DEVICE_TEST #6, #7): no phone in the chain.
+
+### Defects open
+
+- Supabase Management tokens expired (B9.5) — still `401` on 2026-11-30.
+- Transaction rows are not tappable yet (A3 detail = B7.2 step 1).
+- Web only: FlashList dev warning on `collapsable` (no effect on Android).
+
+### Next: B7.2 — Transaction detail + categories (same branch, plan above unchanged)
+
+Start: `cd app && npm ci`; read `design/blocks/b22-categories-rules.md`, `b15-why-sheet.md` (A3 "Pourquoi ?" link), the A3/A4 copy in `design/copy/fr-en.md`, and API.md §2.3 (`get_transaction`, `set_category`, `preview_rule` — not built server-side yet: if the Supabase token is still dead, build the app side against the documented contract + outbox, mark the RPCs blocked). Wire `TxRowView` `onPress` in `AccountDetail` and Home recent rows to the new A3 route. Gallery: `/gallery/accounts`; screenshots: `node scripts/b7-screens.mjs http://localhost:8090` against an `expo export -p web` build served with COOP/COEP headers.
+
+---
+
+## B7.2 — Transaction detail + categories · 2026-11-30 · branch `build/b7-accounts-spending-markets`
+
+Started by B7.1's hand-over prompt. Supabase Management token still `401` (B9.5 blocked 1): app side only, built against the documented contract + outbox; server routes marked blocked below.
+
+### Done
+
+| Step | Where | State |
+|---|---|---|
+| 1. **A3 operation detail** `/tx/[id]`: C12 header "Opération", hero (C21 badge 56 or payee monogram, payee titleSection, signed amountHero, "28 nov. 2026 · 11:42", C14 En attente / Alerte), alert row "Pourquoi cette alerte ?" (flagged rows), category card (C6 row: badge, name, source "Classée par vous / une de vos règles / automatiquement / par l'IA", "Modifier", C14 "en attente" while the change is queued), B20-style key-value card (account, status, type from `op_type`, payee / sender, masked number, label, value date, charges, balance after, reference — local row first, `get_transaction` extras when online, best effort); missing row → C19. Home recent rows and A2 rows now open A3 | `src/screens/tx/TxDetail.tsx`, `src/app/tx/[id].tsx`, `HomeScreen.tsx`, `account/[id].tsx` | done |
+| 2. **A4 category change**: tall C9 picker (C2 search, one section per top-level category with its small badge, "Courses (toute la catégorie)" + indented sub-categories, selected orange + check) → if other operations share the label, short C9 "Appliquer aux 7 opérations similaires ?" (text with the new category SemiBold, 3 preview rows + "et 4 de plus", C16 "créer une règle" checked by default, primary "Appliquer aux 7" + secondary "Seulement celle-ci" pinned) → **one** outbox `set_category` (similar ids + rule) and local write at once; close / swipe / back = "Seulement celle-ci"; toasts "7 opérations classées dans Supermarché · Règle créée" (+ "En attente de connexion" offline) | `src/screens/tx/CategorySheets.tsx`, `src/lib/catstore.ts` | done |
+| 3. **B22 Catégories et règles (D4)**: `/categories` (large title, one list card, "4 sous-catégories · 3 règles", "+ Créer une catégorie" → name + icon sheet), `/categories/[id]` (badge 56 + name 26/34 + "118 000 F ce mois · 69 opérations", Sous-catégories card with counts and "+ Ajouter", Règles card of sentences with "Proposée par l'IA" chip on `ai` rules, "+ Ajouter une règle", no-rule line), `ellipsis` menu on user categories (Renommer, Changer l'icône, Supprimer), rule sheet (field, category as a step inside the sheet, "Supprimer la règle", "Enregistrer"), sub-category sheet, **C10 Dialog** (new `src/ui/Dialog.tsx`) for delete "Les 4 opérations passeront dans Courses." Entry: Settings placeholder row "Catégories et règles" (S5 Aperçu row comes with B7.3) | `src/screens/categories/Categories.tsx`, `src/app/categories/*`, `src/state/categories.ts` | done |
+| 4. **Local store + tests**: SQLite schema v2 (`user_categories`, `rules`, `tx_pending`); `Tree` (defaults + user categories, B22 order, badges, families); matching = `core.norm_text` / `core.rule_matches` port; similar operations by folded payee/label; queued category changes stay on top of synced rows until the server answers (applied → overlay ends; conflict / rejected → old category back); **`mutations.unknown_rpc` parks the item** (kept, retried at next app open) instead of dropping the user's change; user categories reach row names, badges and A2 filters | `src/lib/categories.ts`, `catstore.ts`, `sync.ts`, `db/schema.ts`, `txlist.ts`, `__tests__/categories.test.ts` | done |
+
+Checks: `npx jest` **113 passed** (+15: folding, contains/equals, rule pick, similar key, tree order/badges/families, similar ops on node:sqlite, set_category → outbox + rule + overlay through a sync, applied / conflict, parking, rule CRUD, delete category moves ops and rules, month stats, server copy merge); `tsc --noEmit`, `expo lint` clean.
+Screenshots (360 × 800, scale 1, quantised, `expo export -p web`, gallery `/gallery/categories?v=…`): `docs/screens/b7/b7.2-*.png` — A3 dark / light / 200 % / alert / credit light / queued / missing, A4 picker dark / light, apply dark / light 200 %, D4 list dark / light / loading, category light / dark 200 % / user / no rule, rule sheet, delete dialog. `scripts/b7-screens.mjs` now shoots them too.
+
+### Measured (2026-11-30)
+
+- 1,000-row A2 scroll re-run (web build in this container's Chromium, not the Tecno): **2.3 % frames > 25 ms** (B7.1: 1.8 %), 57 rows in the DOM.
+- No live check on dev: `set_category` & co. are not routed by `apply_mutations` yet (blocked below); the app keeps the changes locally and parks the items.
+
+### Decisions [B7.2] (one line each, delegated D10 / composed)
+
+- A3 composed as A2's summary centred (badge 56 + name + amountHero) + C6 category row + B20-style key-value card; no "notes" row (no notes field in DATA_MODEL).
+- "Modifier" sits in the C6 value slot (stacks under the title at 200 %); at 200 % the category row drops its badge so "automatiquement" is never cut (D12).
+- "Pourquoi cette alerte ?" opens the placeholder for now: the B15 sheet needs G8 + the reason copy and belongs to the alerts centre — **moved to B8.1** (refines the B8 plan).
+- The "apply to similar" choice is asked **before** writing (one mutation, no second `base_version` conflict); closing = "Seulement celle-ci" as B22 says.
+- Similar = same payee (else label), case and accents folded, whatever the old category; rule proposed = `remittance contains <PAYEE IN CAPITALS>`.
+- User category "icon and colour" = one of the 12 validated C21 badges (no new colour or icon); sub-categories inherit the parent's badge.
+- Header menu only on user categories (default categories cannot be renamed server-side); "Changer l'icône" only on top-level ones.
+- Delete confirm = C10 dialog (built here, `component.dialog` tokens); counts every operation of the category and its children (not only this month).
+- Fields inside a C9 sheet use `surface3` in dark (the field fill `surface2` equals the sheet fill `#181818`: invisible boundary otherwise) — `Input onSheet`.
+- Menu → rename switches sheets (one closes as the other opens): no sheet over a sheet, a short overlap during the close animation.
+
+### Blocked
+
+- **Server side of B7.2** (needs the Supabase token, B9.5 blocked 1): `api.get_transaction`, `api.get_categories`, routes `set_category` / `upsert_rule` / `delete_rule` / `upsert_category` in `apply_mutations` (args in API.md §2.11), and the schema change `core.user_categories.parent_id` nullable (top-level user categories). Until then the app works on its local copy and parks the queued items.
+- Phone measurements (DEVICE_TEST #6, #7): no phone in the chain.
+
+### Defects open
+
+- Supabase Management tokens expired (B9.5) — still `401` on 2026-11-30.
+- `get_categories` is not fetched yet (`CategoryStore.applyServer` is ready and tested): wire it with the server RPC.
+- Web only: FlashList dev warning on `collapsable` (no effect on Android).
+
+### Next: B7.3 — Spending S5 Aperçu + Flux (same branch, plan above unchanged; B8.1 gains the B15 "Pourquoi ?" sheet)
+
+Start: `cd app && npm ci`; read `design/screens/s5-spending.md`, `design/blocks/b7-stat-tiles.md`, `b8-chart-frame.md`, G3 / G5 in `design/charts` (or tokens `chart.*`), API.md `get_spending` / `get_flows` (not built server-side: compute from the local SQLite rows + `monthRange()` in `src/lib/txlist.ts` if the token is still dead, mark the RPCs blocked). The S5 "Catégories et règles" row opens `/categories` (B7.2). Gallery pattern: `src/app/gallery/categories.tsx`; screenshots: add to `scripts/b7-screens.mjs`, quantise with PIL (128 colours).
+
+---
+
+## B7.3 — Spending S5 Aperçu + Flux · 2026-11-30 · branch `build/b7-accounts-spending-markets`
+
+Started by B7.2's hand-over prompt. Supabase Management token still `401` (B9.5 blocked 1): `get_spending` / `get_flows` are computed on the local SQLite cache in the documented shape; the server RPCs are marked blocked below.
+
+### Done
+
+| Step | Where | State |
+|---|---|---|
+| 1. **S5 frame**: large title "Dépenses" + eye, C8 state banner, C12 section pills Aperçu · Flux · Budgets (tab list, remembered for the session, content cross-fades `quick`), **one** B8 month pill "Mois Novembre" shared by the sections → C9 month list (months from the oldest local operation, ≤ 12), pull-to-refresh (provider sync + refresh) | `src/screens/spending/SpendingScreen.tsx`, `Pieces.tsx`, `src/app/(tabs)/spending.tsx`, `src/state/spending.ts` | done |
+| 2. **Aperçu (D1)**: C8 info banner (icon `tag`) "12 opérations à classer · Classer" → A2 `/account/all?filter=uncategorised` (new `initial` filters on A2); hero = the G3 frame's value line ("Dépensé en novembre", amountHero with the smaller grey "F CFA", "Le logement et les courses font 57 % de vos dépenses."); **G3** (legend, 48 dp rows: C21 24 badge, name 84, 16 dp bar in the category colour growing 700 ms / 60 ms stagger, previous-month "v" arrow inside or past the bar per §3, amount 68; top 6 + "Autres" + "Voir les 9 catégories" / "Voir moins"; tap / drag scrub and previous / next turn the hero into "Courses en novembre · 118 000 F CFA · ↗ +15 % par rapport à octobre", others at 0.4; "Voir en tableau" sheet), freshness; **B7** "Ce mois en chiffres" 2 × 2 (savings rate, reste à vivre, fixed charges, Évolution in gain/loss with trending icon; "?" → C9 help sheet; "Données insuffisantes" + what is missing; one column at large font); "Catégories et règles" row → `/categories` (B7.2) | `Bars.tsx`, `StatTiles.tsx`, `SpendingScreen.tsx` | done |
+| 3. **Flux (D2)**: B8 frame "Flux du mois", summary sentence (normal / overspend / hidden), value 650 000 F + "Revenus du mois" (overspend: spending + "Dépenses du mois"); **G5** Sankey on 320 dp (columns 104 / 160 / 216, nodes 8, ribbons in the destination colour 0.34 / 0.26, no hub label, TalkBack reads "Revenus, …"), tap a node → its path stays, others 0.4 / ribbons × 0.35, value + "Courses · 18 % de vos revenus"; previous / next; "Voir en tableau" (D'où vient l'argent / Où il part, % of income); M8 entry (hub scaleY 600 ms, bands grow out of the hub 900 ms with the soft easing, nodes fade 320 ms); ≥ 150 % font → two C7 lists + "Voir le schéma"; no income → G0 dashed box + "Ajouter un revenu" | `Sankey.tsx`, `src/lib/spending.ts` (`buildFlows`, `layoutSankey`, `ribbon`) | done |
+| 4. **States + screenshots**: first load (C18 hero + 6 bar rows + 4 tiles), empty month (C19), offline (C8 warning above the pills), past month (no banner, "Mois clos"), first month (no arrows, legend "Novembre" only), hidden amounts (bars, arrows, flows and % stay), 200 % font; Budgets = C19 placeholder until B7.4 | gallery `/gallery/spending?v=…`, `scripts/b7-screens.mjs … b7.3` | done |
+
+Data (`src/lib/spending.ts`, pure + SQL on the cache): month bounds in the user's zone (exact across DST), aggregates by category × direction, `buildSpending` (definitions written into API.md §2.6), `barRows` (top 6 + Autres, the real "Autres" category folds into it), `topShare`, `buildFlows`, `layoutSankey`; `SyncEngine.local` exposes the DB read-only; `FIXED_CHARGE_IDS` mirrors `ref.categories.is_fixed_charge` (a test reads the seed migration).
+
+Checks: `npx jest` **135 passed** (+22: months / zones, fixed-charge mirror, spent / income / fixed rules, indicators, same-date change, G3 rows, flows, overspend, > 6 sources, layout, node:sqlite through the real sync engine, arrow placement, signed %, FR articles); `tsc --noEmit`, `expo lint` clean.
+Screenshots (360 × 800, scale 1, quantised 128 colours, `expo export -p web`): `docs/screens/b7/b7.3-*.png` (27) — Aperçu dark / light / 200 % / hidden / EN / tiles / tiles light 200 % / scrub / expanded / table / month sheet / help sheet / first month / closed month / offline / loading / empty; Flux dark / light / 200 % / light 200 % / overspend / no income / hidden / selected / table; Budgets placeholder. Checked for D12: no text overlaps (the first table pass collided at 360 dp — fixed by dropping the badge column and 70 dp value columns).
+
+### Measured (2026-11-30)
+
+- Web build in this container's Chromium only (no phone): every S5 state renders without console error; Sankey entry ≈ 1.6 s (600 + 900 ms + fade). Phone frame budget for G3 / G5: DEVICE_TEST when Franco runs it.
+
+### Decisions [B7.3] (one line each, composed / interpreted)
+
+- spent / income / fixed definitions as in API.md §2.6 note (savings and own-account transfers are not spending; only `income*` credits are income; uncategorised spending counts in the total and in G5 "Autres", not in G3).
+- G5 scale: the hub (larger side) is 340 dp, label slots add height (matches the S5 preview's tall plot; the token's "0.36 dp/1000 F" would give a 234 dp hub, smaller than the preview).
+- G5 motion: bands grow per side (sources, then uses) rather than band by band 50 ms apart; same timings and easings.
+- Income source "Revenus d'activité" (18 chars) shown as "Activité" in G5 (G5 §2: left labels ≤ 16 characters).
+- Hero sentence in FR uses articles for the 12 default categories ("Le logement et les courses…", as the S5 preview); user categories keep their name.
+- Spending changes shown as whole signed percents ("+15 %", "−12 %") as in the S5 / B7 copy (not F6's one-decimal change format).
+- Table sheet titles: "Dépenses par catégorie" (G3 title) and "Flux du mois"; G3 table without badges so four columns fit 320 dp.
+- Banner "Classer" opens all operations filtered on "Non classé" (A2 has no "this month" period; the list shows the uncategorised of every month, newest first).
+- Not built (minor, logged): small centred title on scroll, per-section scroll positions, B7/B8 count-up and G3 morph on month change (the frame re-mounts and re-grows instead).
+
+### Blocked
+
+- **Server `api.get_spending` / `api.get_flows`** (needs the Supabase token, B9.5 blocked 1): the app computes them locally; the SQL must follow the API.md §2.6 definitions.
+- "Ajouter un revenu" and "Créer un budget" open the placeholder screen (B7.4 builds budgets; manual income entry has no design screen yet).
+- Phone measurements: no phone in the chain.
+
+### Defects open
+
+- Supabase Management token: `401` at the start of B7.3, **`200` at its end** (proxy picked up Franco's renewed token, B9.5 addendum) — blocked item 1 is lifted for sessions too.
+- S5 on a web preview without SQLite shows the empty month (no engine).
+- Web only: FlashList dev warning on `collapsable` (unchanged).
+
+### Plan refined (token back): parts after B7.3
+
+| Part | Steps |
+|---|---|
+| **B7.4 Server side of B7.2 + B7.3** (new, token works again) | 1. Migration: `core.user_categories.parent_id` nullable (top-level user categories), `badge`; `api.get_transaction`, `api.get_categories`. 2. `apply_mutations` routes `set_category` (similar ids + optional rule, `base_version` conflict), `upsert_rule`, `delete_rule`, `upsert_category` (hide + `move_to`), args as API.md §2.11; parked outbox items then apply. 3. `api.get_spending` / `api.get_flows` in SQL with the API.md §2.6 definitions (same numbers as `src/lib/spending.ts`: a pgTAP or SQL check on a seeded month). 4. App: fetch `get_categories` → `CategoryStore.applyServer`; S5 may keep the local computation (offline-first) — compare one live month local vs server and log it. |
+| **B7.5 Budgets** (was B7.4) | unchanged steps; `get_budgets` / `upsert_budget` built server-side in this part. |
+| **B7.6 Markets watchlist + close** (was B7.5) | unchanged steps; creates **B8.1**. |
+
+### Next: B7.4 — Server side of B7.2 + B7.3 (same branch)
+
+Start: check `curl https://api.supabase.com/v1/projects/ynabfjwcdmaxfnppjtla` answers 200 (if 401: mark blocked, do B7.5 Budgets app-side instead and tell Franco once). Read DATA_MODEL §2.4, API.md §2.3 / §2.6 / §2.11, the existing `apply_mutations` migration under `supabase/migrations/`, `app/src/lib/catstore.ts` (outbox args) and `app/src/lib/spending.ts` (definitions). Apply migrations to `goldenpiece-dev` only (ref `ynabfjwcdmaxfnppjtla`). Then B7.5 Budgets: read `design/blocks/b6-budget-ring.md`, `b18-form.md`, S5 §2 Budgets; replace `BudgetsPlaceholder` in `src/screens/spending/SpendingScreen.tsx`.
+
+---
+
+## B7.4 — Server side of B7.2 + B7.3 · 2026-11-30 · branch `build/b7-accounts-spending-markets`
+
+Started by B7.3's hand-over prompt. Supabase Management API answers **200** (blocked item 1 of B9.5 lifted): migration applied to `goldenpiece-dev` only.
+
+### Done
+
+| Step | Where | State |
+|---|---|---|
+| 1. **Migration** `20261202000100_categories_spending`: `core.user_categories.parent_id` nullable, FK dropped, trigger `core.check_parent_category` (null / ref id / top-level user category of the same user — two levels); helpers `core.cat_id` (bare uuid → `u:<uuid>`), `core.cat_root`, `core.cat_ok`, `core.similar_key` (= app `similarKey`); `core.rule_matches` folds the pattern (`norm_text`) so capitals typed by the app match; `core.match_categories` orders user rules longest pattern first (= app `pickRule`); `api.get_transaction`, `api.get_categories` | `supabase/migrations/` | done, **applied to dev** (registered in `schema_migrations`) |
+| 2. **Mutations**: `api.set_category` (base_version conflict, similar ids re-checked server-side, optional rule), `api.upsert_rule`, `api.delete_rule`, `api.upsert_category` (hide → sub-categories hidden, operations + rules moved to `move_to`, budgets deleted), all idempotent by client id and routed by `api.apply_mutations` → the app's parked outbox items now apply at the next app open | same migration | done |
+| 3. **`api.get_spending` / `api.get_flows`** in SQL with the API.md §2.6 definitions (`core.spending_data`: one scan of two local months in the profile zone, filtered aggregates for month / previous month / previous month to date) | same migration | done |
+| 4. **App**: user category ids are now `u:<uuid>` (same as server rows); `CategoryStore.syncServer()` fetches `get_categories` (etag cache) after each transaction sync (`DataProvider.doRefresh`); `applyServer` settles `pending` rows once no category mutation is queued; S5 keeps the offline computation | `app/src/lib/catstore.ts`, `app/src/state/data.tsx` | done |
+
+Checks: pgTAP `supabase/tests/categories_spending.test.sql` **39/39 on dev** (rolled back): spending totals, exclusions, zone month edges, RJCT ignored, change %, indicators, etag, bad month, flows links, categories 2 levels max, similar count, set_category with similar + rule, rule in capitals matching, duplicate replay, conflict, rule edit/delete, hide + move, other user refused. Re-run on dev after the migration: app_sync 30/30, provider_sim 41/41, rls_core 75/75, schema_guard 11/11, llm_backlog 4/4, scoring 53/53, api_skeleton 22/22. App: `npx jest` **136 passed + 1 live test skipped by default** (+1: pending rows settled, `u:` id), `tsc`, `expo lint` clean.
+
+### Measured (2026-11-30, from this container through the session proxy → dev)
+
+- **Parity local vs server, live**: new anonymous demo (dakar_salaried, 991 operations), months 2026-09 / 10 / 11 (76-94 operations each, all three overspent): `__tests__/spendingLive.test.ts` (`LIVE_SPENDING_JSON=<capture>`) — totals, ops, uncategorised, previous month, every `by_category` row and change %, the 4 indicators (to 0.01) and every G5 link **identical**.
+- Round trips (container → eu-west-1, network included): `get_spending` ≈ 480-500 ms, `get_flows` ≈ 470-485 ms, `get_transaction` 558 ms, `get_categories` 321 ms. Sizes (JSON, not gzipped): `get_spending` 1.1 KB, `get_flows` 1.2 KB, `get_categories` 6.7 KB (contract said 3 KB: the full FR default tree is sent; gzip brings it near 1.5 KB).
+
+### Decisions [B7.4] (one line each)
+
+- One id namespace: `u:<uuid>` for user categories in the app too (they were bare uuids in B7.2; nothing had reached the server yet).
+- `get_categories.rules` = the user's own rules (`user`, `ai`); global keyword rules stay server-side (the app ignores them anyway).
+- `set_category` with a bad rule rejects the whole item (the row keeps its old category locally, as for any rejection) rather than applying half.
+- Editing an `ai` rule turns it into a `user` rule.
+- Hiding a user category deletes its budgets (a budget on a hidden category cannot be shown or edited).
+- Percents in `get_spending` are ×100 with 4 decimals (the app's floats round to the same value at 0.01).
+- `get_flows` returns the contract's nodes/links plus `income, spent, overspend`; node ids are the app's `buildFlows` ids so either side can draw it.
+
+### Blocked
+
+- Phone measurements (DEVICE_TEST #6, #7): no phone in the chain.
+
+### Defects open
+
+- `get_categories` is 6.7 KB raw (contract 3 KB): acceptable with gzip; could drop default rows the app bundles (`src/data/categories.json`) if the data budget (B7.6) needs it.
+- `core.pick_category` (B2, per-row) is unused since B2's set-based `match_categories` and does not have the new user-rule order; left as is.
+- Web only: FlashList dev warning on `collapsable` (unchanged).
+
+### Next: B7.5 — Budgets (same branch, plan unchanged)
+
+Start: `cd app && npm ci`; read `design/blocks/b6-budget-ring.md`, `b18-form.md`, S5 §2 Budgets in `design/screens/s5-spending.md`, API.md §2.6 (`get_budgets`, `upsert_budget`), DATA_MODEL §2.4 `core.budgets`, the budget alert path of B5 (`ops.push_log` types `budget80` / `budget100`, `get_home.budget`). Build `get_budgets` / `upsert_budget` (+ `apply_mutations` route, budgets use `u:<uuid>` ids too) as a migration applied with `python3 scripts/sb_api.py migrate`, pgTAP like `supabase/tests/categories_spending.test.sql`; replace `BudgetsPlaceholder` in `app/src/screens/spending/SpendingScreen.tsx`.
+
+---
+
+## B7.5 — Budgets · 2026-11-30 · branch `build/b7-accounts-spending-markets`
+
+Started by B7.4's hand-over prompt. Supabase Management API **200**: two migrations applied to `goldenpiece-dev` only.
+
+### Done
+
+| Step | Where | State |
+|---|---|---|
+| 1. **Server**: `core.budget_status` (spent = the S5 `by_category` spent of the root, from `core.spending_data` → D3, Aperçu, Home agree), `api.get_budgets(p_month, p_etag)`, `api.upsert_budget` (top-level spending categories only, one per category and month, `base_version` conflict), `api.delete_budget`, both routed by `apply_mutations`; `get_home.budget` now = `core.home_budget` (was: all debits with a prefix match, not the S5 definitions); `core.touch_budget` keeps `row_version` when only the 80 / 100 % bookkeeping changes | `supabase/migrations/20261203000100_budgets.sql`, `…0200_budgets_version.sql` | done, **applied to dev** |
+| 2. **80 / 100 % alerts**: `core.check_budgets` via a statement trigger on `core.transactions` (insert + update: ingest, sim, `set_category`) and after `upsert_budget`; once per budget and month, straight to 100 % → only `budget100`, newer closes older, past months closed, edit below the threshold re-arms + closes; push payload args `pct`, `month`, `last_day` (+ `left` / `budgeted` when amounts are visible) for N 5a / 5b | same migration (`ops.notify_payload` replaced) | done |
+| 3. **D3 Budgets section** (replaces `BudgetsPlaceholder`): hero "Reste sur vos budgets" (over all: "Dépassé de …" in the B6 over colour) + "{spent} dépensés sur {planned} prévus." · one C7 card of B6 rows (C21 badge 40, name, status line "Reste …" / "Dépassé de …", C17 row ring 52, highest % first, C14 "En attente" while queued) · C1 secondary "+ Créer un budget"; empty = C19 piggy bank + primary; loading = C18 rows; hidden amounts keep the % and rings | `src/screens/spending/Budgets.tsx`, `SpendingScreen.tsx`, `src/state/spending.ts` | done |
+| 4. **B18 budget form** `/budget/new`, `/budget/<id>`: `x` (C10 "Abandonner la saisie ?" only when changed), Catégorie (C9 sheet of budgetable roots without a budget), Montant par mois (digits grouped, currency suffix, "Déjà dépensé en novembre : …"), first invalid field gets the C2 error, pinned "Enregistrer" + offline caption, edit → "Supprimer le budget" (C10); saves through the outbox, toast "Budget enregistré" / "Enregistré · en attente de connexion" | `src/screens/spending/BudgetForm.tsx`, `src/app/budget/[id].tsx` | done |
+| 5. **App data**: SQLite v3 `budgets`, `BudgetStore` (upsert / remove → outbox `upsert_budget` / `delete_budget`, `syncServer` → `get_budgets` etag-cached after each refresh, server copy wins once nothing is queued), pure `buildBudgets` on the local S5 spending (offline-first); Home quick actions **Budgets** → S5 D3 and **Classer** → A2 "Non classé" (were placeholders) | `src/lib/budgets.ts`, `db/schema.ts`, `sync.ts`, `state/data.tsx`, `(tabs)/home.tsx`, `(tabs)/spending.tsx` | done |
+
+Checks: pgTAP `supabase/tests/budgets.test.sql` **36/36 on dev** (rolled back); whole suite re-run on dev: analytics 33, api_skeleton 22, app_sync 30, categories_spending 39, iban 30, iforest 2, llm_backlog 4, market 40, money 210, provider_sim 41, rls_core 75, schema_guard 11, scoring 53 — all ok. App: `npx jest` **148 passed + 1 live skipped** (+12: rows from S5 spending, states, totals, thresholds, budgetable roots, amount field, outbox args, server copy / settle, etag, wipe), `tsc`, `expo lint` clean.
+Screenshots (360 × 800, scale 1, quantised 128 colours, `expo export -p web` served with COOP/COEP): `docs/screens/b7/b7.5-*.png` (21) — D3 dark / light / dark 200 % / light 200 % / hidden / EN / over dark / over light / empty / loading / offline; B18 new dark / light, edit dark / light 200 % / EN, category sheet (required missing), amount error, filled, discard dialog, delete dialog. No text overlap (D12) found; at 200 % the status line wraps (B6 §5 allows it). `scripts/b7-screens.mjs … b7.5` shoots them; the B7.3 "budgets placeholder" shot is gone.
+
+### Measured (2026-11-30, dev, rolled back)
+
+- `core.budget_status` for the largest dev user (1,540 operations, 4 budgets): **59 ms** server-side; `get_budgets` envelope **1.0 KB** (contract 1 KB).
+- One `core.transactions` update for that user with the budget trigger (check + one alert raised + push queued): **99 ms** server-side. Users without a budget pay one `exists` per statement.
+
+### Decisions [B7.5] (one line each)
+
+- Budgets only on top-level spending categories (not `income`, `savings`; `transfers` allowed): D3 rows are per category and S5 spent is per root.
+- The app creates **recurring** budgets only (the form has no month field; B18 lists no D3 fields); the server also takes `month` overrides, which the app ignores locally.
+- `state` in `get_budgets` = `ok` / `80` / `100` as the contract; the ring colour uses B6/C17 (> 100 = over, 100 % exactly = near).
+- Over all budgets: the hero keeps the label "Reste sur vos budgets" and shows "Dépassé de …" as the value line in the over colour.
+- Status line amounts in the row form ("12 000 F"), abbreviated from 10 M ("Reste 1,2 M F", B6 §3).
+- Hidden amounts: "Reste ••• F" / "Dépassé", the hero "••• F CFA"; percentages and rings stay.
+- Amount field: digits only (XOF / XAF whole francs; EUR / USD whole units × 100), currency shown as a suffix; max 10¹² minor.
+- Delete copy (not in the design): "Supprimer le budget {nom} ?" / "Vos opérations ne changent pas. Les alertes de ce budget s'arrêtent."
+- Pending budgets show the C14 "En attente" tag in the row (B18 §2 offline rule applied to D3).
+- Empty-state title "Créer un budget" (as the B7.3 placeholder; B6 gives only the sentence and the button).
+- Not built (minor): B6 tile/row stagger and value-change count-up (rings sweep once on mount); B6 Home tiles (S2 v2 has no budget section: the quick action opens D3).
+
+### Blocked
+
+- Phone measurements (DEVICE_TEST): no phone in the chain.
+- Budget pushes on a device (N 5a / 5b rendering, channel `budgets`): payload ready; the app's push handling is B8.
+
+### Defects open
+
+- `get_categories` 6.7 KB raw (B7.4), FlashList web `collapsable` dev warning, `core.pick_category` unused: unchanged.
+- In-app budget alert card (B4 kind `budget` on S6 / L1): S6 is B8 — the alert rows exist (`core.alerts kind 'budget'`).
+
+### Next: B7.6 — Markets watchlist + close (same branch, plan unchanged)
+
+Start: `cd app && npm ci`; read `design/blocks/b9-quote-row.md`, the P7 / markets parts of `design/screens/s4-placements.md`, API.md §2.5 (`get_markets`, watchlist), DATA_MODEL §2.5. Build the watchlist (B9 rows + G2 sparklines, add / remove / reorder, instrument search — server RPCs + outbox routes if missing, migration via `python3 scripts/sb_api.py migrate`, pgTAP), the data-budget check (2-day script in DEVICE_TEST + web measurement of sync payloads, ≤ 1 MB/day; `get_categories` 6.7 KB is a candidate to trim), then the B7 summary in CHAIN_LOG, PR #13 ready for review, and create **B8.1** (new branch `build/b8-…` from this one, B8 plan by block and step first; B8 includes S6 alerts with the budget kind and device push rendering of `budget80` / `budget100`).
+
+---
+
+## B7.6 — Markets (P7) + B7 close · 2026-11-30 · branch `build/b7-accounts-spending-markets`
+
+Started by B7.5's hand-over prompt. Supabase Management API **200**; no migration needed (the B3 `get_markets` already carries `spark_30d`, `change_30d_pct`, `freshness`, `proxy_of`, `attributions`).
+
+### Done
+
+| Step | Where | State |
+|---|---|---|
+| 1. **S4 frame** (Placements tab, was a placeholder): large title, eye + `plus` (C9 short sheet: achat / vente, bien immobilier, dette → `/soon` until B8), C8 state banner, C12 pills **Portefeuille · Marchés · Risque · Performance** (D5; `SectionPills` made generic), cross-fade; the 3 other pills show "Bientôt" until B8 | `src/screens/placements/PlacementsScreen.tsx`, `src/app/(tabs)/placements.tsx` | done |
+| 2. **P7 Marchés**: freshness sentence on top ("Cours différés (~15 min) · au 30 nov., 19:19 · variation sur 1 mois", newest delayed `as_of`), one B9 list card per group in the S4 order (Indices, Métaux, Agriculture, Devises, Énergie, Crypto), sources line from `attr.*`; **B9 rows**: name + full C14 subtitle (Proxy : SPY ≈ S&P 500 / Prix mensuel de référence / Parité fixe / Cours du {date} beyond 7 days), G2 56 × 32 with area (flat grey when the change rounds to 0,0 %), price in its own currency + unit over the 1-month change; 200 %: value under the name, sparkline kept; C18 rows while loading, C19 failed + retry with no cache, cached prices + offline banner | same + `src/lib/markets.ts` | done |
+| 3. **Data**: `useMarkets` → `get_markets` through the etag payload cache when Marchés is shown (60 s gap) and on pull; never on the Home refresh | `src/state/markets.ts` | done |
+| 4. **Data budget**: `app/scripts/data-budget.mjs` (live, dev) + DEVICE_TEST #8 (2-day phone run) and #9 (Marchés) | `docs/DEVICE_TEST.md`, API.md §2.5 / §2.13 | done |
+| 5. Screenshots `docs/screens/b7/b7.6-*.png` (13): P7 dark / light / dark 200 % / light 200 % / EN / loading / failed / offline / stale / FX + energy / crypto + sources; S4 "Bientôt" pill; `+` sheet. `scripts/b7-screens.mjs … b7.6` | `docs/screens/b7/` | done |
+
+Checks: `npx jest` **156 passed + 1 live skipped** (+8: B9 price formats FR / EN incl. the validated examples, FX 4 decimals, flat rule, subtitles, stale, group order, freshness, attributions, spoken price), `tsc`, `expo lint` clean.
+
+### Measured (2026-11-30, dev, `node app/scripts/data-budget.mjs`)
+
+- `get_markets`: 32 instruments, 14.8 KB raw / **4.1 KB gzip**; `not_modified` 66 B.
+- New `dakar_salaried` demo: **first sync 90 KB** on the wire (991 rows in 5 pages, 594 KB raw → 63 KB gzip); open with all etags `not_modified` **13 KB** (6 calls; ≈ 2.1 KB headers each dominate); open with Home + markets changed **18 KB**.
+- Day model (10 opens + 2 pulls): **≈ 145 KB typical, ≈ 175 KB worst case → ≈ 350 KB over 2 days** (budget 1 MB/day). `get_categories` is 1.3 KB gzip: no trim needed (B7.4 defect closed).
+
+### Decisions [B7.6] (one line each)
+
+- **No watchlist add / remove / reorder / search** (the B7 plan line): the validated P7 is the fixed grouped universe (S4 §2, B9 §1) and inventing a screen is not allowed; instrument search lives in P3 (B8, `api.search_instruments` exists since B3).
+- Placements opens on **Marchés** until B8 builds Portefeuille (then the default becomes Portefeuille, S4 order).
+- At ≥ 150 % font the S4 header puts the eye and `+` on their own line above the title ("Placements" at 200 % pushed `+` off screen).
+- Prices: peg 3 decimals, ≥ 1 000 none, ≥ 1 two, < 1 four; FX rates under 10 four ("1,0889 $"); symbols $ € F £ ₦ GH₵; `bbl` shown as "$/b" (S4 preview).
+- Proxy subtitle only on ETF rows (`proxy_of` on `GLD` / `USO` names the underlying, so "Proxy : GLD ≈ Or").
+- Freshness sentence uses the newest delayed quote (Home's B9 strip would use the oldest; S2 v2 has no market strip).
+- Sources: the `attr.*` sentences in the profile language, one per line under "Sources" (preview showed "données de démonstration").
+- A P7 row tap opens `/soon` with the instrument name until P6 (B8).
+- Change "0 %" (F6) rather than the B9 preview's "0,0 %".
+
+### Blocked
+
+- Phone measurements (DEVICE_TEST #6 scroll, #8 data, #9 Marchés; Sankey fps): no phone in the chain.
+
+### Defects open
+
+- Instrument names come in the profile language from the server; the EN gallery shot uses the FR fixture (expected).
+- FlashList web `collapsable` dev warning; `core.pick_category` unused: unchanged.
+
+---
+
+## B7 summary — Accounts, spending, markets (B7.1 → B7.6) · PR #13
+
+| BUILD_PLAN B7 "Done" | State |
+|---|---|
+| 1,000-transaction list scroll ≤ 5 % dropped frames | web Chromium **1.8 %** (B7.1); phone: DEVICE_TEST #6, waits for Franco |
+| Sankey ≥ 45 fps scrub | web renders, scrub works (B7.3); phone frame budget: DEVICE_TEST, waits for Franco |
+| data ≤ 1 MB/day over a 2-day test | web measurement **≈ 175 KB/day worst case** (B7.6); phone: DEVICE_TEST #8 |
+| Scope: link account, accounts, transactions (FlashList, search, filters), detail, category change + rules, spending month, Sankey, budgets + 80/100 % alerts, categories editor, markets | **built** B7.1-B7.6 (markets = P7 grouped list; no watchlist editing, see B7.6 decisions) |
+
+Server side added in B7: migrations `20261202000100_categories_spending`, `20261203000100_budgets`, `…0200_budgets_version` (applied to dev; pgTAP categories_spending 39, budgets 36). App: S3 Comptes + A2 + link flow, A3 transaction detail, A4 category sheet, D4 categories and rules, S5 Aperçu / Flux / Budgets, B18 budget form, S4 frame + P7.
+
+Left for B8: S6 alerts (B4 card incl. kind `budget`), B15 "Pourquoi ?" sheet from A3, device push rendering of `budget80` / `budget100` (N 5a / 5b), P6 (row tap), the S4 `+` actions, Portefeuille / Risque / Performance.
+
+### Plan by block and step — B8 Wealth, risk, performance, alerts, push, card OCR (branch `build/b8-wealth-alerts-push`, one draft PR)
+
+Read first: `design/screens/s4-placements.md` (P1-P9), `s6-alerts.md`, `s7-settings.md`, `n-notifications.md`, blocks B1, B4, B7, B8, B10-B16, B23, charts G1 / G4 / G6 / G7; API.md §2.4, §2.7-§2.10; BUILD_PLAN B8. Server RPCs mostly exist (B3-B5: `get_portfolio`, `get_asset`, `search_instruments`, `get_risk`, `get_performance(_custom)`, `upsert_debt`, alerts RPCs, `notify`); missing `apply_mutations` routes (`add_trade`, `upsert_real_estate`, `add_valuation`) are built in the part that needs them.
+
+| Part | Steps (each with a Jest test or a 360 × 800 web-preview screenshot, light + dark) |
+|---|---|
+| **B8.1 Portefeuille (P1 + P2)** | 1. `get_portfolio` via the payload cache; Placements opens on Portefeuille. 2. B1-style hero "Valeur nette" + "?" (B12). 3. "Répartition" G4 donut + B11 (Classe · Devise · Pays). 4. B10 groups Placements / Immobilier / Dettes; empty / loading / hidden / 200 % states. |
+| **B8.2 P6 asset detail + P3 add trade** | 1. P6 (`get_asset`): hero, B8 range chips 3M · 1A · 5A, G1 line / G6 Skia candles, Ma position, Chiffres clés; P7 and B10 rows open it. 2. P3 B18 Achat · Vente with instrument search (`search_instruments`), sale > holding refused. 3. Outbox `add_trade` + server route (migration, pgTAP). |
+| **B8.3 Real estate + debts** | 1. P4 B18 bien immobilier + "Nouvelle estimation". 2. P5 dette (B18, `upsert_debt` exists). 3. Routes `upsert_real_estate`, `add_valuation` (migration, pgTAP). 4. S4 `+` sheet wired. |
+| **B8.4 Risque + Performance (P8, P9)** | 1. P8: C8 concentration banner, B7 tiles + VaR/CVaR sheet, G1 drawdown, Concentration + threshold sheet, Exposition, Hors calcul. 2. P9: period bar, TWR / TRI tiles, G7 Par actif · Par classe, Effet de change. 3. Custom period (≤ 1 s, skeletons). |
+| **B8.5 Alerts centre (S6) + "C'est vous ?"** | 1. S6 list (B4 cards incl. kind `budget`), L1 detail. 2. B13 "C'est vous ?" flow + B14 bank notified. 3. B15 "Pourquoi ?" sheet (from A3 and S6). 4. Realtime refresh of S6. |
+| **B8.6 Push (FCM v1)** | 1. expo-notifications, token registration, channels, actions (N). 2. Rendering incl. `budget80` / `budget100`, deep links. 3. "event → push ≤ 5 s p95 over 50 injected events" measured from `ops.push_log`. Needs Franco: FCM V1 key uploaded to Expo (ask once if missing, mark blocked). |
+| **B8.7 Settings (S7)** | 1. B16 list, B23 devices (revoke). 2. Export, delete account, demo reset. 3. Lock / privacy rows already built → wired. |
+| **B8.8 Card OCR + close** | 1. Card OCR + parser + bench screen, bench results recorded. 2. APK per ABI ≤ 30 MB (EAS build if `EXPO_TOKEN` works). 3. CHAIN_LOG B8 summary, PR ready, create **B10.1**. |
+
+### Next: B8.1 — Portefeuille (new branch `build/b8-wealth-alerts-push` from `build/b7-accounts-spending-markets`)
+
+Start: `cd app && npm ci`; read `design/screens/s4-placements.md` §2 Portefeuille, `design/blocks/b1-networth-header.md`, `b10-holding-rows.md`, `b11-allocation-list.md`, `b12-help-sheet.md`, `design/charts/` G4, API.md §2.4 (`get_portfolio`). The S4 frame is `app/src/screens/placements/PlacementsScreen.tsx` (replace the "Bientôt" body for `portfolio`, set the default pill in `app/src/app/(tabs)/placements.tsx` to `portfolio`). Open a draft PR for B8.

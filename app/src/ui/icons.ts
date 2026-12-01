@@ -33,6 +33,7 @@ import HeartPulse from 'lucide-react-native/icons/heart-pulse';
 import History from 'lucide-react-native/icons/history';
 import House from 'lucide-react-native/icons/house';
 import Landmark from 'lucide-react-native/icons/landmark';
+import Link from 'lucide-react-native/icons/link';
 import Languages from 'lucide-react-native/icons/languages';
 import ListChecks from 'lucide-react-native/icons/list-checks';
 import LoaderCircle from 'lucide-react-native/icons/loader-circle';
@@ -52,7 +53,9 @@ import ShieldX from 'lucide-react-native/icons/shield-x';
 import ShoppingCart from 'lucide-react-native/icons/shopping-cart';
 import Smartphone from 'lucide-react-native/icons/smartphone';
 import Sparkles from 'lucide-react-native/icons/sparkles';
+import Tag from 'lucide-react-native/icons/tag';
 import Tags from 'lucide-react-native/icons/tags';
+import ChevronUp from 'lucide-react-native/icons/chevron-up';
 import TrendingDown from 'lucide-react-native/icons/trending-down';
 import TrendingUp from 'lucide-react-native/icons/trending-up';
 import User from 'lucide-react-native/icons/user';
@@ -94,6 +97,7 @@ export const ICONS = {
   history: History,
   house: House,
   landmark: Landmark,
+  link: Link,
   languages: Languages,
   'list-checks': ListChecks,
   'loader-circle': LoaderCircle,
@@ -113,7 +117,9 @@ export const ICONS = {
   'shopping-cart': ShoppingCart,
   smartphone: Smartphone,
   sparkles: Sparkles,
+  tag: Tag,
   tags: Tags,
+  'chevron-up': ChevronUp,
   'trending-down': TrendingDown,
   'trending-up': TrendingUp,
   user: User,

@@ -95,16 +95,33 @@ Size ≈ 2.5 KB; `not_modified` most opens.
 
 `api.get_markets(p_etag)` → `groups[{key: 'indices'|'metals'|'energy'|'agri'|'crypto'|'fx', items[{instrument_id, name, class, currency, unit, price, change_pct, change_30d_pct, spark_30d[≤30], as_of, freshness: 'delayed'|'daily'|'monthly'|'peg', proxy_of}]}]`, `attributions[]` (i18n keys `attr.*`). **As built in B3**: `change_30d_pct` + `spark_30d` added for design B9 (Home strip and P7 show change and sparkline over 1 month); names in the profile language; the `fx` group holds `EURXOF` (peg, constant) and `USDXOF` (655.957 / ECB-or-hourly USD rate) — one row covers XOF and XAF (same parity). Home's 5-quote strip is a client-side pick from this payload (`SPY`, `XAU`, `COCOA`, `BTC`, `EURXOF`) until `get_home` (B4/B5) embeds it. Size: see CHAIN_LOG B3 (measured).
 
+**App use (B7.6)**: P7 Marchés (S4) calls `get_markets` through the payload cache with its etag when the section is shown (not again within 60 s) and on pull — never on the Home refresh. Measured on dev 2026-11-30: 32 instruments, **14.8 KB raw / 4.1 KB gzip**, `not_modified` 66 B. The app formats prices in the instrument's currency and unit (`unit` `oz|bbl|t|lb` → `$/oz`, `$/b`, `$/t`, `$/lb`), shows `change_30d_pct` + `spark_30d` (B9), subtitles from `freshness` / `proxy_of` (proxy only on `class = 'etf'`) and the date when a delayed/daily `as_of` is older than 7 days; `attributions` keys are read from `shared/i18n` `attr.*`. No watchlist RPC: the validated P7 is the fixed grouped universe (CHAIN_LOG B7.6).
+
 ### 2.6 Spending (§2.5)
 
 | Screen | Call | Response | Size |
 |---|---|---|---|
 | Month overview | `api.get_spending(p_month, p_etag)` | `by_category[{category_id, spent, prev_month, change_pct}]`, `indicators{savings_rate, reste_a_vivre, fixed_share, mom_change}`, `income`, `uncategorised_count` | 2 KB |
 | Flows (Sankey) | `api.get_flows(p_month, p_etag)` | `nodes[{id, kind: income|category|savings, label_key|name}]`, `links[{source, target, value}]` (≤ 25 links; small categories grouped "Autres") | 1.5 KB |
-| Budgets | `api.get_budgets(p_month, p_etag)` | `[{id, category_id, amount, spent, pct, state: ok|80|100}]` | 1 KB |
-| Edit budget | `api.upsert_budget` | `{p_client_id, category_id, amount, month?, p_base_version}` → `{status}` | 0.1 KB |
+| Budgets | `api.get_budgets(p_month, p_etag)` | **as built B7.5**: `{month, closed, ref_currency, spent, budgeted, left, items[{id, category_id, amount, spent, left, pct, state: ok|80|100, recurring, month, row_version}]}`, items highest `spent/amount` first | 1 KB |
+| Edit budget | `api.upsert_budget(p_client_id, p_id, p_category_id, p_amount, p_month?, p_base_version?)` | `{status: applied, id, row_version}` or `{status: conflict, current}` | 0.1 KB |
+| Delete budget | `api.delete_budget(p_client_id, p_id)` (B7.5) | `{status, deleted}` | 0.1 KB |
 | Categories & rules | `api.get_categories(p_etag)` | `tree[{id, parent_id, name, icon, is_user, hidden}]`, `rules[{id, field, type, pattern, category_id, source}]` | 3 KB |
 | Edit category / rule | `api.upsert_category`, `api.upsert_rule`, `api.delete_rule` | `{status}` | 0.1 KB |
+
+**Definitions fixed in B7.3** (the app computes both calls on its local cache, offline-first — `app/src/lib/spending.ts`, tested; the SQL RPCs built in B7.4 give the same numbers, checked live on 3 months, CHAIN_LOG B7.4):
+- Month = local month in `profiles.timezone`; amounts = `amount_ref` (else the row amount); `RJCT` rows ignored.
+- `spent` = money out (DBIT) in every category except `savings*` and `transfers.internal`, **uncategorised included** (they are also counted in `uncategorised_count`); `by_category` = top-level categories with money out, `spent` descending, uncategorised excluded (G3 §6). `prev_month` = whole previous month; `change_pct` null when the previous month had 0 in that category.
+- `income` = money in (CRDT) filed under `income*`; other credits (refunds, own-account transfers, uncategorised deposits) are not income.
+- `fixed` = money out in `ref.categories.is_fixed_charge` categories. `savings_rate = (income − spent) / income`, `reste_a_vivre = income − fixed`, `fixed_share = fixed / income` (all null when `income = 0`); `mom_change` = spent vs the previous month **up to the same point of the month** (whole months once the month is closed), null when the previous month had no spending.
+- Added to the response: `spent`, `fixed`, `prev_spent`, `closed` (month over), `income_sources[{id, amount}]` (income sub-categories, for G5).
+- `get_flows`: one hub; sources = income sub-categories (≤ 6, rest "Autres revenus"); uses = top 6 categories (the "Autres" category excluded) + "Autres" (the rest, "Autres" and the uncategorised) + "Épargne" (`income − spent` when > 0); spending above income → an "Épargne" **source** of the gap and no Épargne use.
+
+**Budgets (B7.5, migrations `20261203000100_budgets`, `…0200_budgets_version`)**:
+- A budget is set on a **top-level spending category** (a ref root other than `income` / `savings`, or a top-level user category `u:<uuid>`; `budget.category` otherwise); `amount` in minor units of the profile `ref_currency` (stored with it, converted if the reference currency changes); `month` null = recurring (the app only creates these), `'YYYY-MM'` = override for that month; one budget per category and month (`budget.exists`).
+- `spent` = that category's `by_category.spent` of `get_spending` for the month (same rows, same exclusions, sub-categories included); `pct = round(spent × 100 / amount)`; `state` `ok` < 80, `80` for 80-99, `100` from 100 (the app's C17 colour uses B6's > 100 for "over").
+- **Alerts** (`core.check_budgets`, run by a statement trigger after every insert / update of `core.transactions` and after `upsert_budget`): 80 % then 100 % raise one `core.alerts` row `kind 'budget'`, `band 'info'`, `status 'open'`, reason `{code: budget80|budget100, params{budget_id, category, pct, month, last_day, budgeted, left, currency}}` **once per budget and month** (`notified_80` / `notified_100` hold the month); crossing straight to 100 % raises only `budget100`; the newer alert closes the older one; past months' open budget alerts are closed. An edit (or a deletion) that drops the current month below 80 % (resp. 100 %) re-arms the thresholds and closes the open alert (N §4). The bookkeeping does not bump `row_version`.
+- `get_home.budget` = `{month, spent, budgeted, left, worst{category_id, pct, spent, budgeted, left}}` from the same function (null without budget).
 
 ### 2.7 Risk (§2.6)
 
@@ -160,6 +177,21 @@ upsert_category, add_trade, upsert_real_estate, add_valuation,
 upsert_debt, update_settings) → `[{client_id, status:
 applied|duplicate|conflict|rejected, reason_key?, current?}]`.
 
+**B7.2 app-side args** (what the app queues; **routed since B7.4**, migration `20261202000100_categories_spending`). The outbox `client_id` is the idempotency key, so args carry no `p_client_id`:
+
+| rpc | args | server effect (to build) |
+|---|---|---|
+| `set_category` | `{tx_id, category_id, base_version, apply_to_similar, similar_ids[], create_rule, rule: {id, field:'remittance', type:'contains', pattern} \| null}` | sets `category_id`, `category_source='user'` on `tx_id` (conflict when `row_version ≠ base_version`) and on `similar_ids` that still have the same `cp_key`/label (no version check: "apply to similar" is a bulk choice); inserts `core.cat_rules (id = rule.id, user_id, source 'user', created_from_tx = tx_id)` when `create_rule` |
+| `upsert_rule` | `{id, field, type, pattern, category_id}` | upsert the user's rule (pattern stored as typed, matched through `core.norm_text`) |
+| `delete_rule` | `{id}` | delete the user's rule |
+| `upsert_category` | `{id, parent_id \| null, name, badge \| null, hidden, move_to?}` | upsert `core.user_categories`; `badge` = one of the 12 C21 palette keys (stored in `icon`); `hidden = true` hides its sub-categories too and moves their operations and rules to `move_to` (else the parent, else `other`), deletes their budgets. **Built B7.4**: `parent_id` nullable, no FK; trigger `core.check_parent_category` (null, a ref id, or a top-level user category of the same user: two levels at most) |
+| `upsert_budget` (B7.5) | `{id, category_id, amount, month?, base_version \| null}` | `api.upsert_budget` (create when `id` is new; `base_version` checked on edits) |
+| `delete_budget` (B7.5) | `{id}` | `api.delete_budget` (its open alert closed) |
+
+**User category ids** (B7.4): `'u:<uuid>'` everywhere (transactions, rules, budgets, `get_categories`, the app); mutations also accept a bare uuid (`core.cat_id`). Rule patterns are stored as typed (the app writes capitals) and matched as `core.norm_text(pattern)` inside `norm_text(remittance || ' ' || cp_name)`; user rules: longest pattern first (as the app's `pickRule`), then priority, id.
+
+Unknown `rpc` → `rejected` with `reason_key = mutations.unknown_rpc`: the app **parks** such items (kept, retried at the next app open) instead of dropping them, so an app newer than the API loses nothing.
+
 ### 2.12 Bank dashboard (§2.10) — analyst role, aal2
 
 | Call | Response | Size |
@@ -181,6 +213,8 @@ bootstrap + home + accounts + 12 months (≈ 2,200 rows = 11 pages ×
 12 KB) + portfolio + categories ≈ **160 KB** ≪ 2 MB (the bundled
 country list, fonts and tour data are in the APK).
 
+**Measured B7.6** (`app/scripts/data-budget.mjs`, anonymous `dakar_salaried` demo on dev, bodies gzip + ≈ 2.1 KB request/response headers per call, TLS not counted): first sync **90 KB** on the wire (991 rows, 5 pages of 200 = 594 KB raw → 63 KB gzip; `get_markets` 4.1, `get_categories` 1.3, `get_home` 1.1 KB gzip); an open with every etag `not_modified` **13 KB** (6 calls, headers dominate); an open where Home and markets changed **18 KB**; day model 10 opens + 2 pulls **≈ 145 KB typical, ≈ 175 KB worst case** (Home + markets new on every open) → **≈ 350 KB over 2 days** ≪ 1 MB/day. Realtime (alerts channel) adds its heartbeat while the app is in the foreground only. Phone check: DEVICE_TEST #8.
+
 ---
 
 ## 3. Edge Functions (server-to-server)
@@ -192,7 +226,7 @@ country list, fonts and tour data are in the APK).
 | `categorise-llm` | pg_cron every 5 min if backlog | batch ≤ 40, Groq JSON mode, writes `category_source='ai'` |
 | `market-refresh` | pg_cron (*/10 crypto, */15 quotes, hourly FX) | `{kind}` → upserts `mkt.*`, bumps `mkt.version` |
 | `market-eod` | pg_cron 22:30 UTC Mon-Fri; FRED 14:00 UTC daily | daily bars, Frankfurter, FRED |
-| `notify` | pg_net from `api.analyst_decide`, reminders, budget alerts, **concentration breach (nightly batch), learning finished** (BACKEND_NEEDS #6) | `{user_id, alert_id, kind}` → Expo push **data message** `{type, channel, alert_id?, title_key, args{op_type, operator, payee_short, time, bank, category, asset, share, threshold, amount?}, sent_at}`; payee shortened server-side ("Awa K."); `amount` only when the user turned "Montants visibles" on (BACKEND_NEEDS #6) |
+| `notify` | pg_net from `api.analyst_decide`, reminders, budget alerts, **concentration breach (nightly batch), learning finished** (BACKEND_NEEDS #6) | `{user_id, alert_id, kind}` → Expo push **data message** `{type, channel, alert_id?, title_key, args{op_type, operator, payee_short, time, bank, category, asset, share, threshold, pct, month, last_day, amount?, left?, budgeted?}, sent_at}`; payee shortened server-side ("Awa K."); `amount` only when the user turned "Montants visibles" on (BACKEND_NEEDS #6); budget types (B7.5) carry `pct`, `month`, `last_day` and, with amounts visible, `left` / `budgeted` as `{m, c}` |
 | `dispatch-batch` | pg_cron 02:00 UTC + every 5 min if `ops.recompute_queue` not empty | GitHub `POST /repos/Johnfrancis6/GOLDENPIECE/actions/workflows/<file>/dispatches` |
 | `simulated-analyst` | pg_cron every 2 min (S2-4, accepted) | decides escalated alerts of persona-based users older than 10 min from ground truth, `simulated=true` |
 | `account-cleanup` | pg_cron 03:00 UTC | deletes expired demo clones, exports, old rows (DATA_MODEL §5) |
@@ -431,6 +465,7 @@ Horizon, Banque de l'Équateur, "Banque (démo)") — `ref.operators`,
 | `api.record_security_event(p_type, p_details ≤ 1 KB, p_device_id?)` → `{ok}` (whitelist `pin_failed, settings_changed, device_security_changed, sign_out`; 30/user/hour) | B6 | — |
 | `api.apply_mutations(p_items[≤ 20 {client_id, rpc, args}])` → `{results[{client_id, status: applied\|duplicate\|conflict\|rejected, result? (applied/duplicate), current? (conflict), reason_key? (rejected)}]}` (each item in its own sub-transaction; B6 rpcs: `update_settings {settings}`, `upsert_debt {id, name, …, base_version}`, `save_questionnaire {section, answers, version}`, `record_consents {items[{kind, granted, text_version}]}` (B6.4: consents given offline, idempotent per client_id); B7/B8 add theirs) | B6 | — |
 | `api.bootstrap` additions (B6): `profile.first_name`, `notif_prefs`, `row_version`, `questionnaire{<section>: {version}}` | B6 | `bootstrap.json` |
+| B7.4: `api.get_transaction(p_id)` → §2.3 detail (+ `id, account_id, status, cdt_dbt_ind, amount, amount_ref, booking_ts, label, alert_id, row_version`; masked IBAN `FR76 •••• 1234`, msisdn `+221 ••• •• 67`; `score` null when not scored; `similar_count` = other non-rejected rows with the same folded payee/label and another category); `api.get_categories(p_etag)` → `{tree[ref + user, names in the profile language], rules[the user's own: user + ai]}`; `api.set_category(p_client_id, p_tx_id, p_category_id, p_base_version?, p_similar_ids uuid[], p_create_rule, p_rule jsonb)` → `{status: applied\|conflict, updated_count, rule_id, row_version}` (similar ids re-checked server-side: same `core.similar_key`, not rejected); `api.upsert_rule(p_client_id, p_id, p_field, p_type, p_pattern, p_category_id)`, `api.delete_rule(p_client_id, p_id)`, `api.upsert_category(p_client_id, p_id, p_parent_id, p_name, p_badge?, p_hidden?, p_move_to?)` → `{status: applied, …}` (all idempotent by client id; also routed by `apply_mutations`, §2.11); `api.get_spending(p_month 'YYYY-MM' = current local month, p_etag)` (§2.6 definitions + `month, closed, ops, spent, income, fixed, prev_spent, income_sources, ref_currency`; percents ×100, 4 decimals; bad month → `INVALID spending.bad_month`); `api.get_flows(p_month, p_etag)` → `{month, income, spent, overspend, nodes[{id, kind: hub\|income\|category\|others\|savings, label_key?}], links[{source, target, value}]}` (node ids as the app's `buildFlows`: `hub`, category ids, `__otherIncome`, `__fromSavings`, `__others`, `__savings`) | B7.4 | — |
 
 
 Notes (B2):

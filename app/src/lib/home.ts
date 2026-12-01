@@ -4,6 +4,7 @@
  */
 import type { Home } from './api';
 import categories from '../data/categories.json';
+import { Tree, getUserCats } from './categories';
 
 export type Freshness = 'fresh' | 'offline' | 'stale' | 'old' | 'error';
 
@@ -69,11 +70,14 @@ export function rootCategory(id: string | null | undefined): Cat | null {
 }
 export function categoryName(id: string | null | undefined, lang: 'fr' | 'en'): string | null {
   const c = id ? BY_ID.get(id) : undefined;
-  return c ? c[lang] : null;
+  if (c) return c[lang];
+  return id ? getUserCats().find((u) => u.id === id)?.name ?? null : null;
 }
-/** C21 badge key = the parent's French name ("Logement"), "Autres" otherwise. */
+/** C21 badge key = the parent's French name ("Logement"), "Autres" otherwise (user categories: B7.2 tree). */
 export function badgeKey(id: string | null | undefined): string {
-  return rootCategory(id)?.fr ?? 'Autres';
+  const r = rootCategory(id);
+  if (r) return r.fr;
+  return id ? new Tree('fr', getUserCats()).badge(id) : 'Autres';
 }
 
 /** Tiles (S2 §1 #6, §3). */

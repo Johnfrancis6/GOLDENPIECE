@@ -24,6 +24,7 @@ export default function Soon() {
         {dest === 'settings' ? (
           <View style={{ marginTop: 16 }}>
             <ListCard>
+              <ListRow title={t('B22.title')} chevron onPress={() => router.push('/categories')} />
               <ListRow title={t('O14.title')} chevron onPress={() => router.push('/questionnaire')} />
               <ListRow title={t('tour.replay')} chevron onPress={() => router.push('/tour')} />
               <ListRow title={st.mode === 'demo' ? t('settings.leaveDemo') : t('settings.signout')} titleColor={c.loss} onPress={() => void reset()} />
