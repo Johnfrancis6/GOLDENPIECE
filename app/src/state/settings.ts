@@ -12,7 +12,7 @@ import { useApp } from './app';
 import { useSharedData } from './data';
 import { getEngine } from './engine';
 import { mutedChannels } from './push';
-import { NetworkError } from '../lib/sync';
+import { ApiError, NetworkError } from '../lib/sync';
 import { deviceId } from '../lib/platform/device';
 import { uuidv7 } from '../lib/uuid';
 import { notifPrefs, type Channel, type Device, type NotifPrefs } from '../lib/settings';
@@ -94,6 +94,28 @@ export function useSettingsData() {
         void d?.refresh();
         return 'ok';
       } catch (e) { return resultOf(e); }
+    },
+    /** B8.8: Edge `account-export` → signed link (24 h). */
+    exportData: async (): Promise<{ r: Result | 'rate' | 'demo'; url?: string }> => {
+      try {
+        const x = await api.fn<{ url: string; expires_at: string }>('account-export', {}, 30_000);
+        return { r: 'ok', url: x.url };
+      } catch (e) {
+        if (e instanceof ApiError && e.code === 'RATE_LIMITED') return { r: 'rate' };
+        if (e instanceof ApiError && e.messageKey === 'export.demo') return { r: 'demo' };
+        return { r: resultOf(e) };
+      }
+    },
+    /** B8.8: Edge `account-delete` with the typed word (the server deletes everything). */
+    deleteAccount: async (word: string): Promise<Result | 'rate'> => {
+      try {
+        await api.fn('account-delete', { confirm: word }, 30_000);
+        local = {};
+        return 'ok';
+      } catch (e) {
+        if (e instanceof ApiError && e.code === 'RATE_LIMITED') return 'rate';
+        return resultOf(e);
+      }
     },
     demoReset: async (): Promise<Result> => {
       try {

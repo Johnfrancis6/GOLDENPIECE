@@ -1,6 +1,6 @@
 /**
  * Dev gallery for S7 + B23 (B8.7) at 360 × 800, fictitious profile / devices.
- * Query: s=settings|devices  v=account|demo|muted|amounts|weak|pin  (+ open=lang|currency|theme|unlock|autolock|amounts|threshold|consents|about|signOutAll|demoReset)
+ * Query: s=settings|devices  v=account|demo|muted|amounts|weak|pin  (+ open=lang|currency|theme|unlock|autolock|amounts|threshold|consents|about|signOutAll|demoReset|export|delete)
  *  devices: v=list|alone|loading|failed  open=<device id> + GalleryFrame overrides.
  */
 import { useLocalSearchParams } from 'expo-router';
@@ -48,14 +48,14 @@ export default function SettingsGallery() {
   };
   const o = q.open;
   const choice = o === 'lang' || o === 'currency' || o === 'theme' || o === 'unlock' || o === 'autolock' ? o : undefined;
-  const ask = o === 'signOutAll' || o === 'demoReset' ? o : undefined;
+  const ask = o === 'signOutAll' || o === 'demoReset' || o === 'export' || o === 'delete' ? o : undefined;
   return (
     <SettingsScreen v={view} initial={{ choice, ask, amounts: o === 'amounts', threshold: o === 'threshold' ? '25' : undefined, consents: o === 'consents', about: o === 'about' }}
       a={{
         onBack: noop, confirm: yes, onLang: noop, onCurrency: noop, onTheme: noop, onDataSaver: noop, onUnlock: noop, onLockDelay: noop,
         onPin: noop, onDevices: noop, onNotif: noop, onMuted: noop, onShowAmounts: noop, onRules: noop, onBudgets: noop, onThreshold: ok,
         onQuestionnaire: noop, onHistory: noop, onConsent: ok, onTour: noop, onInstall: noop, onSignOutAll: ok, onSignOut: noop,
-        onExport: noop, onDelete: noop, onCreateAccount: noop, onDemoReset: ok,
+        onExport: async () => ({ r: 'ok' as const, share: noop }), onDelete: ok, onCreateAccount: noop, onDemoReset: ok,
       }} />
   );
 }

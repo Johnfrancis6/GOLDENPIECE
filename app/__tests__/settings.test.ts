@@ -1,6 +1,6 @@
 import {
   activityText, deviceLine, emailInitials, lockDelayValue, notifPrefs, questionnaireDone, sortDevices,
-  unlockChoiceOf, unlockMethodFor, unlockOptions, type Device,
+  typedMatches, unlockChoiceOf, unlockMethodFor, unlockOptions, type Device,
 } from '../src/lib/settings';
 import { STRINGS } from '../src/i18n';
 
@@ -57,5 +57,19 @@ describe('B23 devices', () => {
     const keys = Object.keys(STRINGS.fr).filter((k) => k.startsWith('S7.') || k.startsWith('B23.'));
     expect(keys.length).toBeGreaterThan(80);
     for (const k of keys) expect((STRINGS.en as Record<string, string>)[k]).toBeTruthy();
+  });
+});
+
+describe('typed delete (B8.8)', () => {
+  it('needs the exact word, any case, spaces trimmed', () => {
+    expect(typedMatches('supprimer', 'SUPPRIMER')).toBe(true);
+    expect(typedMatches('  SUPPRIMER ', 'SUPPRIMER')).toBe(true);
+    expect(typedMatches('SUPPRIME', 'SUPPRIMER')).toBe(false);
+    expect(typedMatches('', 'DELETE')).toBe(false);
+    expect(typedMatches('delete', 'DELETE')).toBe(true);
+  });
+  it('FR / EN words are the ones the server accepts', () => {
+    expect(STRINGS.fr['S7.delete.word']).toBe('SUPPRIMER');
+    expect(STRINGS.en['S7.delete.word']).toBe('DELETE');
   });
 });

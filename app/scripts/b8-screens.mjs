@@ -269,5 +269,13 @@ if (want('b8.7')) {
   await shot('settings', 'b8.7-s7-200-lower', 's=settings&scheme=dark&scale=2', scrollTo(1200));
 }
 
+if (want('b8.8')) {
+  await shot('settings', 'b8.8-s7-export-dialog', 's=settings&scheme=dark&open=export');
+  await shot('settings', 'b8.8-s7-delete-dialog-light', 's=settings&scheme=light&open=delete');
+  await shot('settings', 'b8.8-s7-delete-typed', 's=settings&scheme=dark&open=delete',
+    async () => { await page.getByTestId('dialog-typed').fill('supprimer'); });
+  await shot('settings', 'b8.8-s7-delete-en-200', 's=settings&scheme=dark&lang=en&scale=2&open=delete');
+}
+
 await browser.close();
 if (errors.length) { console.error('page errors:\n' + errors.join('\n')); process.exit(1); }

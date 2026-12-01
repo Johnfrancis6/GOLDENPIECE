@@ -1775,3 +1775,43 @@ Checks: `npx jest` **229 passed + 1 live skipped** (+8 `settings.test.ts`), `tsc
 ### Next: B8.8 — Account data + PIN (same branch)
 
 Start: `cd app && npm ci`; read `design/blocks/b16-settings-list.md` §3, API.md §2.10 (`account-export`, `account-delete`), DATA_MODEL §5 (exports, deletion), the existing Edge pattern `supabase/functions/account-demo-reset/` (+ `_shared/deps.ts`), deploy via the `deploy-dev` workflow. S7 hooks: `onExport` / `onDelete` / `onPin` in `app/src/app/settings/index.tsx` (now `/soon`).
+
+---
+
+## B8.8 — Account data (export, deletion) + app code · 2026-12-01 · branch `build/b8-wealth-alerts-push`
+
+Started by the chain prompt (session B8.8); paused by Franco mid-part (work-in-progress commit pushed) and resumed the same day. Supabase Management API **200**: one migration applied to `goldenpiece-dev` only.
+
+### Done
+
+| Step | Where | State |
+|---|---|---|
+| 1. **Server**: migration `20261210000100_account_data` — `api.export_data(p_user_id)` (service role: one JSON `goldenpiece-export` v1 with the user's own rows — profile, consents, questionnaire, bank links without options, accounts, transactions + MoMo, cards, categories, rules, budgets, trades, corporate actions, real estate + valuations, debts, alerts, known payees, security events, devices without push token / session id; event `export`; audit; 3/h; demo → `export.demo`), `api.export_expired(p_hours)`, `api.account_delete(p_user_id)` (audit `account.delete`, delete the auth user → every row cascades; returns the export files; 5/h), private bucket `exports` (JSON, 20 MB), hourly `gp-export-sweep` → `ops.export_sweep()` → Edge `{sweep}`. pgTAP `account_data` **16/16** on dev; `settings_devices` 15, `rls_core` 75, `schema_guard` 11, `api_skeleton` 22 still green | `supabase/migrations/`, `supabase/tests/account_data.test.sql` | done |
+| 2. **Edge** `account-export` (upload `exports/<uid>/goldenpiece-<ts>-<rand>.json`, signed URL 24 h → `{url, expires_at, bytes}`; `{sweep: true}` + cron secret removes files > 24 h) and `account-delete` (`{confirm: 'SUPPRIMER' | 'DELETE'}` else 400 `delete.confirm`; storage failure after deletion still answers `deleted`, files left to the sweep); `_shared/storage.ts`. Deno tests +5 (49 total), fmt / lint / check clean. Deployed by `deploy-dev` (green on 0e69363) | `supabase/functions/account-export/`, `account-delete/`, `_shared/storage.ts`, `config.toml` | done |
+| 3. **Live check on dev** (throwaway e-mail account created by SQL, password sign-in): export **1.81 s**, 1.3 KB, signed link downloads the JSON (right e-mail, own debt); wrong word → 400; delete **1.21 s** → auth user, debts, export file gone, audit row kept | scratch script (not committed) | done |
+| 4. **App**: S7 "Exporter mes données" → gate → C10 → Edge → C11 "Export prêt" with **Partager** (system share sheet, signed link); 429 → "Trop de demandes…". "Supprimer mon compte" → gate → C10 **typed delete** (field "Tapez SUPPRIMER pour confirmer", C1 destructive confirm disabled until the word, case-insensitive; EN "DELETE"; busy state) → Edge → toast "Compte supprimé" → this phone signed out (`reset`). "Code de l'app" → gate → new page `/settings/pin` (C3 + C4: new code, confirm, trivial codes refused; `setPin(pin, keepStep)`) → toast. Copy keys FR / EN (design copy C10 `delete.*`) | `app/src/ui/Dialog.tsx`, `screens/settings/SettingsScreen.tsx`, `state/settings.ts`, `state/app.tsx`, `app/settings/index.tsx`, `app/settings/pin.tsx`, `lib/settings.ts`, `i18n/index.ts` | done |
+| 5. Screenshots `docs/screens/b8/b8.8-*.png` (4, quantised): export dialog dark, delete dialog light (empty, disabled), typed dark, EN 200 %. `node app/scripts/b8-screens.mjs … b8.8` | `app/src/app/gallery/settings.tsx`, `app/scripts/b8-screens.mjs` | done |
+
+Checks: `npx jest` **231 passed + 1 live skipped** (+2 typed-delete), `tsc`, `expo lint` clean; API.md §2.10 rows updated.
+
+### Decisions [B8.8] (one line each, composed from validated pieces)
+
+- Deletion is the C10 **typed-delete dialog** (components/feedback.md §2, copy `delete.*`), not a separate page (B16 §3 says "page"; the component spec and copy are the detailed ones).
+- The typed field in a dialog uses the Input `onSheet` fill (surface3 dark): on the dialog's surface2 the default dark field was invisible.
+- "Code de l'app": the current code is asked by the S7 sensitive-action gate before the page (app PIN, or the phone unlock when that is the plan), not again on the page.
+- Export share = the signed link through the system share sheet (no file download into app storage; no new native module).
+- Demo accounts have no export (server refuses; S7 demo shows the Démo group instead).
+- Deletion and export go through Edge functions (service role) as in API.md; the database does the work (`delete from auth.users`), like `demo_cleanup`.
+
+### Blocked
+
+- Same as B8.6 (EAS project id, FCM V1 key, phone checks).
+
+### Defects open
+
+- After deletion, the old signed export link was still served once in the live check (object row gone; likely the Storage CDN cache). It expires within 24 h anyway; B10: shorter link (e.g. 1 h) or check the cache headers.
+- Carried from B8.7 / B8.6 / B8.5 and earlier.
+
+### Next: B8.9 — Card OCR + close (same branch, plan unchanged)
+
+Start: `cd app && npm ci`; card OCR + bench, APK per ABI ≤ 30 MB (EAS if `EXPO_TOKEN`; `eas init` for `extra.eas.projectId`, B8.6 blocked item), B8 summary in CHAIN_LOG, PR ready, then create **B10.1** on a new branch `build/b10-hardening-release` from this one.

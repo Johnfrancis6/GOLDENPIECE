@@ -93,3 +93,8 @@ export function deviceLine(d: Device, now: Date, tz: string, lang: Lang): string
   const a = activityText(d, now, tz, lang);
   return d.approx_city ? `${a} · ${d.approx_city}` : a;
 }
+
+/** C10 typed delete (B8.8): exact word, case-insensitive, surrounding spaces ignored. */
+export function typedMatches(input: string, word: string): boolean {
+  return input.trim().toLocaleUpperCase('fr') === word.toLocaleUpperCase('fr');
+}

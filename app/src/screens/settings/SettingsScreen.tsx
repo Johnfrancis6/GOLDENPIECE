@@ -79,14 +79,16 @@ export type SettingsActions = {
   onInstall: () => void;
   onSignOutAll: () => Promise<Result>;
   onSignOut: () => void;
-  onExport: () => void;
-  onDelete: () => void;
+  /** C10 confirmed → Edge `account-export`; `share` opens the system share sheet with the signed link. */
+  onExport: () => Promise<{ r: Result | 'rate' | 'demo'; share?: () => void }>;
+  /** typed C10 confirmed → Edge `account-delete`; on success the route signs this phone out. */
+  onDelete: () => Promise<Result | 'rate'>;
   onCreateAccount: () => void;
   onDemoReset: () => Promise<Result>;
 };
 
 type Choice = 'lang' | 'currency' | 'theme' | 'unlock' | 'autolock' | null;
-type Ask = 'signOutAll' | 'demoReset' | 'signOut' | null;
+type Ask = 'signOutAll' | 'demoReset' | 'signOut' | 'export' | 'delete' | null;
 
 // ── pieces ─────────────────────────────────────────────────────────────────
 function Group({ title, children, foot }: { title: string; children: ReactNode; foot?: string }) {
@@ -156,6 +158,25 @@ export function SettingsScreen({ v, a, initial }: { v: SettingsView; a: Settings
     setBusy(false);
     if (r === 'ok') { setThText(null); setThErr(null); toast.show({ kind: 'success', text: t('P8.th.saved') }); }
     else setThErr(r === 'offline' ? t('P8.th.offline') : t('P8.th.error'));
+  };
+
+  const runExport = async () => {
+    setAsk(null);
+    const { r, share } = await a.onExport();
+    if (r === 'ok') toast.show({ kind: 'success', text: t('S7.export.done'), action: share ? { label: t('S7.export.share'), onPress: share } : undefined });
+    else if (r === 'rate') toast.show({ text: t('S7.export.rate') });
+    else if (r === 'demo') toast.show({ text: t('S7.error') });
+    else fail(r);
+  };
+
+  const runDelete = async () => {
+    setBusy(true);
+    const r = await a.onDelete();
+    setBusy(false);
+    if (r === 'ok') { setAsk(null); return; }
+    setAsk(null);
+    if (r === 'rate') toast.show({ text: t('S7.export.rate') });
+    else fail(r);
   };
 
   const runAsk = async () => {
@@ -257,9 +278,9 @@ export function SettingsScreen({ v, a, initial }: { v: SettingsView; a: Settings
         ) : (
           <Group title={t('S7.g.account')} foot={t('S7.account.foot')}>
             <Row icon="log-out" title={t('S7.signoutAll')} onPress={() => void sensitive(() => setAsk('signOutAll'))} />
-            <Row icon="hard-drive-download" title={t('S7.export')} onPress={() => void sensitive(a.onExport)} />
+            <Row icon="hard-drive-download" title={t('S7.export')} onPress={() => void sensitive(() => setAsk('export'))} />
             <Row title={t('S7.delete')} color={destructive} chevron a11y={`${t('S7.delete')}, ${t('S7.delete.a11y')}`}
-              onPress={() => void sensitive(a.onDelete)} />
+              onPress={() => void sensitive(() => setAsk('delete'))} />
           </Group>
         )}
         {!v.demo ? (
@@ -332,6 +353,11 @@ export function SettingsScreen({ v, a, initial }: { v: SettingsView; a: Settings
         onAction={() => void runAsk()} onClose={() => setAsk(null)} />
       <Dialog open={ask === 'demoReset'} title={t('S7.demoReset')} text={t('S7.demoReset.text')} action={t('S7.demoReset.action')} destructive
         onAction={() => void runAsk()} onClose={() => setAsk(null)} />
+      <Dialog open={ask === 'export'} title={t('S7.export.title')} text={t('S7.export.text')} action={t('S7.export.action')}
+        onAction={() => void runExport()} onClose={() => setAsk(null)} />
+      <Dialog open={ask === 'delete'} title={t('S7.delete.title')} text={t('S7.delete.text')} action={t('S7.delete.action')} destructive
+        typed={{ label: t('S7.delete.field'), word: t('S7.delete.word') }} busy={busy}
+        onAction={() => void runDelete()} onClose={() => { if (!busy) setAsk(null); }} />
       <Dialog open={ask === 'signOut'} title={v.demo ? t('settings.leaveDemo') : t('S7.signout')} action={v.demo ? t('settings.leaveDemo') : t('S7.signout')}
         onAction={() => void runAsk()} onClose={() => setAsk(null)} />
     </View>

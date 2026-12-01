@@ -70,7 +70,8 @@ type Ctx = {
   forgot: (email: string) => Promise<Fail | null>;
   /** O10: `later` = "Plus tard" (never below the device secret). Returns the next step. */
   chooseSecurity: (level: SecurityLevel, later: boolean) => Promise<Step>;
-  setPin: (pin: string) => Promise<void>;
+  /** O11 sets the PIN and moves onboarding on; S7 (`keepStep`) only replaces the PIN. */
+  setPin: (pin: string, keepStep?: boolean) => Promise<void>;
   checkPin: (pin: string) => PinVerdict;
   unlock: () => void;
   /** Lock-screen start: device lost its protection → event, wipe, re-login. */
@@ -256,9 +257,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
     return next;
   }, [patch]);
 
-  const setPin = useCallback(async (pin: string) => {
+  const setPin = useCallback(async (pin: string, keepStep = false) => {
     const salt = randomHex(16);
-    await patch({ pin: { salt, hash: hashPin(pin, salt) }, pinState: { failures: 0, lockedUntil: 0 }, step: 'consents' });
+    await patch({ pin: { salt, hash: hashPin(pin, salt) }, pinState: { failures: 0, lockedUntil: 0 }, ...(keepStep ? {} : { step: 'consents' as const }) });
   }, [patch]);
 
   const checkPin = useCallback((pin: string) => {

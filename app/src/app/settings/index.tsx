@@ -1,5 +1,6 @@
 /** /settings: S7 (B8.7) — entry from the Home profile circle. */
 import { router } from 'expo-router';
+import { Share } from 'react-native';
 import { useApp, APP_VERSION } from '../../state/app';
 import { useSettingsData } from '../../state/settings';
 import { useSensitiveGate } from '../../state/gate';
@@ -56,7 +57,7 @@ export default function SettingsRoute() {
             void patch({ security: { ...st.security, plan: { ...st.security.plan, unlock, sensitive } }, deviceRegistered: false });
           },
           onLockDelay: (s) => void actions.setLockDelay(s),
-          onPin: () => soon(t('S7.pin')),
+          onPin: () => router.push('/settings/pin'),
           onDevices: () => router.push('/settings/devices'),
           onNotif: (ch, v) => void actions.setNotif(ch, v),
           onMuted: (ch) => void openChannelSettings(ch),
@@ -71,8 +72,16 @@ export default function SettingsRoute() {
           onInstall: () => soon(t('S7.install')),
           onSignOutAll: actions.signOutOthers,
           onSignOut: () => void reset(),
-          onExport: () => soon(t('S7.export')),
-          onDelete: () => soon(t('S7.delete')),
+          onExport: async () => {
+            const x = await actions.exportData();
+            const url = x.url;
+            return { r: x.r, share: url ? () => { void Share.share({ message: url, url }).catch(() => {}); } : undefined };
+          },
+          onDelete: async () => {
+            const r = await actions.deleteAccount(t('S7.delete.word'));
+            if (r === 'ok') { toast.show({ kind: 'success', text: t('S7.delete.done') }); await reset(); }
+            return r;
+          },
           onCreateAccount: () => void reset(),
           onDemoReset: actions.demoReset,
         }}
