@@ -65,6 +65,14 @@
         }
       ],
       "expo-localization",
+      [
+        "expo-build-properties",
+        {
+          "android": {
+            "useLegacyPackaging": true
+          }
+        }
+      ],
       "@sentry/react-native"
     ],
     "scheme": "goldenpiece",
