@@ -158,9 +158,11 @@ Size ≈ 2.5 KB; `not_modified` most opens.
 | Call | Request | Response | Size |
 |---|---|---|---|
 | `api.list_alerts(p_status 'open'|'all', p_cursor)` | | `items[{id, kind, band, score, status, reasons[{code, params}], tx{id, amount, cp_name, booking_ts}?, created_at, answered_at, decision{value, at}?}]` | 3 KB / 20 |
-| `api.get_alert(p_id)` | | + `score_breakdown{a_thr, a_if, f, m, learning, reasons[{code, params, s?, weight?}], bumps[{code, value}]}` (for the "Pourquoi ?" sheet), `timeline[{status, at}]` | 1.5 KB |
+| `api.get_alert(p_id)` | | + `score_breakdown{a_thr, a_if, f, m, learning, reasons[{code, params, s?, weight?}], bumps[{code, value}]}` (for the "Pourquoi ?" sheet), `timeline[{status, at}]`; **B8.5**: `tx` with `account{id, kind, display_name, institution}` and `op_type` (B13 "Compte"), `bank{id, name, phone}` (B14; `ref.banks.phone`, null for the fictitious banks → B14 "no bank phone" state), `answered{answer, at, device_id}` (B13 "déjà répondu sur un autre appareil": the app compares `device_id` with its own) | 1.5 KB |
 | `api.answer_alert` | `{p_client_id, p_alert_id, p_answer: 'me'|'not_me', p_device_id}` (after local sensitive-action gate) | `{status: confirmed_by_user|escalated|<unchanged for the bank band>, already_answered: bool, answer?}` (idempotent by `p_client_id`; 10/min) | 0.2 KB |
 | Realtime | channel `alerts:user` (Postgres Changes on `core.alerts`, RLS) | insert/update rows (same shape as list item) | 0.5 KB/event |
+
+**B8.5 app use.** L1 = `list_alerts('open')` (cached in the local `alerts` table), history = `list_alerts('all')` paged by `next_cursor`; B13 / B14 = `get_alert` (cached in `kv`, polled every 30 s while open, reloaded on every Realtime event). Reason weights are score points (0-100): B15 says "Compte beaucoup" when a reason weighs ≥ 35 % of the alert score. B13 answers go through the outbox (`apply_mutations` rpc `answer_alert`, args `{alert_id, answer: me|not_me, device_id}`; the outbox `client_id` is the idempotency key), after the local sensitive-action gate (system prompt, or the app PIN sheet when the plan confirms with the PIN).
 
 ### 2.10 Settings (§2.9)
 
@@ -180,7 +182,7 @@ Size ≈ 2.5 KB; `not_modified` most opens.
 `api.apply_mutations(p_items jsonb)` — `[{client_id, rpc, args}]` (≤ 20;
 `rpc` ∈ (built in B6: update_settings, upsert_debt, save_questionnaire; B7/B8 add) set_category, upsert_rule, delete_rule, upsert_budget,
 upsert_category, add_trade, upsert_real_estate, add_valuation,
-upsert_debt, update_settings) → `[{client_id, status:
+upsert_debt, update_settings, answer_alert (B8.5)) → `[{client_id, status:
 applied|duplicate|conflict|rejected, reason_key?, current?}]`.
 
 **B8.3 app-side args** (routed by migration `20261206000100_real_estate_routes`): `upsert_real_estate {id, name, country, currency, value_minor?, valued_on?, base_version?}`, `add_valuation {real_estate_id, value_minor, valued_on}`, `upsert_debt {id, name, lender, currency, principal_minor, balance_minor, annual_rate_bp, monthly_payment_minor, start_date, end_date, base_version}`. `get_portfolio.real_estate[]` also carries `value{m,c,r}`, `country`, `currency`, `row_version`; `debts[]` carries `balance`, `principal`, `start_date`, `end_date`, `row_version` (used to prefill P4 / P5).

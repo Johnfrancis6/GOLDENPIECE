@@ -1627,3 +1627,53 @@ Checks: `npx jest` **193 passed + 1 live skipped** (+9 `risk.test.ts`: figures /
 ### Next: B8.5 — Alerts centre (S6) + "C'est vous ?" (same branch, plan unchanged)
 
 Start: `cd app && npm ci`; read `design/screens/s6-alerts.md`, blocks B4, B13, B14, B15, `design/screens/n-notifications.md` (kinds), API.md §2.9 (`list_alerts`, `get_alert`, `answer_alert` + outbox replay §2.11). The tab is `app/src/app/(tabs)/` (check which tab hosts S6; Home shows alert cards since B6). Reuse `FigureHelp` (B12 + method) for the score "?" and `StatTile` / `HoldingRow` patterns; B15 "Pourquoi ?" is also opened from A3 (`app/src/app/tx/`).
+
+---
+
+## B8.5 — Alerts centre (S6) + "C'est vous ?" (B13 / B14 / B15) · 2026-12-01 · branch `build/b8-wealth-alerts-push`
+
+Started by the chain prompt (session B8.5). Supabase Management API **200**: one migration applied to `goldenpiece-dev` only.
+
+### Done
+
+| Step | Where | State |
+|---|---|---|
+| 1. **Server**: migration `20261207000100_alerts_centre` — `ref.banks.phone` (null for the fictitious banks); `api.get_alert` + `tx.account` / `op_type`, `bank{id, name, phone}`, `answered{answer, at, device_id}` (device from the `alert.answer` audit row); `apply_mutations` routes **`answer_alert`** `{alert_id, answer, device_id}` (B13 answers queued offline; idempotent on the outbox client_id). pgTAP `alerts_centre` **16/16** (extras, routed answer, replay → duplicate, answering device, open list shrinks, second answer → already answered, unknown alert → `alert.not_found`, bank band keeps `escalated`, other user refused); `scoring` 53, `app_sync` 30, `real_estate` 20, `rls_core` 75, `schema_guard` 11, `api_skeleton` 22 still green on dev | `supabase/migrations/`, `supabase/tests/alerts_centre.test.sql`, API.md §2.9 / §2.11 | done |
+| 2. **Logic** `lib/alerts.ts`: C15 band (legit decision and "Oui, c'est moi" → Normal), L1 order (> 70, 40-70, budget / concentration; newest first; one highlight), where an alert opens (B13 / B14 / budgets / Risque), B4 action line and compact outcome, X §1 reason phrases (long / short, `.mild` under ×2, UNUSUAL_COMBINATION short form), budget / concentration lines (N budget80/100 titles, C8 concentration copy), B13 ≤ 3 reasons + icons, B15 rows (≤ 3 by weight, `amount_large` bump counted, weight words), device lines, G8 position, C22 steps, history month groups; FR/EN copy for S6 / B4 / B13 / B14 / B15 / G8 / X reasons + features | `app/src/lib/alerts.ts`, `app/src/i18n/index.ts` | done |
+| 3. **S6 L1** `/alerts` (large title, B5 learning card on top while learning, B4 full cards 12 apart with C15 badge or C14 Budget / Concentration tag, relative time, reason, C21 24 monogram + operation line + amount, action line, newest > 70 highlighted; C14 "En attente" for a queued answer; live arrivals enter 320 ms, never on first paint; C19 **shield illustration** empty state + centred "Historique des alertes"; offline banner, skeletons, failed) and **history** `/alerts/history` (month headings, B4 compact rows in C7 list cards, last 12 months, next page near the end) | `app/src/screens/alerts/AlertsScreen.tsx`, `AlertPieces.tsx`, `app/src/app/alerts/` | done |
+| 4. **B13** `/alert/<id>` (opens without unlock; badge, title, calm line, operation card C21 40 / amountLarge / Date / Compte, "Pourquoi cette question ?" ≤ 3 reasons, "Voir le détail du score", pinned hint + Oui / Non). Oui / Non → **sensitive-action gate** (system prompt; PIN sheet with C3 dots + C4 keypad when the plan confirms with the app PIN; demo / web pass) → outbox `answer_alert` ≤ 1 s → Oui: toast "Merci, c'est noté" + back; Non: **B14 replaces B13**; offline: toast "Réponse envoyée dès le retour du réseau". Answered on another device → C8 info "Vous avez déjà répondu « … » sur un autre appareil, à hh:mm." + Fermer; answered here / history → Fermer only | `app/src/screens/alerts/AlertDetail.tsx`, `app/src/app/alert/[id].tsx`, `app/src/state/gate.tsx` | done |
+| 5. **B14** (badge, title, calm line, B4-compact operation, **C22 timeline** done / current with looping halo / to come, legit / blocked finals, C8 info advice `shield-alert`, "Pourquoi cette alerte ?", "Appeler ma banque" → dialer only with a bank phone, "Fermer" primary after legit or without phone; offline banner + "Mis à jour à …"; 30 s polling + Realtime) and **B15** sheet (intro by band, **G8** gauge with marker slide + zone fade, names stacked with swatches at 200 %, "Ce qui a compté" + Compte beaucoup / un peu, "Votre appareil" lines only when flagged, "Comment fonctionne le score ?" → B12 method sheet) from B13, B14 and **A3** | `AlertDetail.tsx`, `WhySheet.tsx`, `app/src/app/tx/[id].tsx`, `FigureHelp.tsx` (`Method` exported) | done |
+| 6. **Realtime**: the existing `core.alerts` channel (data.tsx) now also calls `alertsChanged()`: mounted L1, history and B13 / B14 reload. Home: header shield and strip open the single alert (B13 / B14 / budgets / Risque) or L1; header icon reads "{n} alertes en cours"; Placements accepts `section=risk` | `app/src/state/alerts.ts`, `data.tsx`, `(tabs)/home.tsx`, `(tabs)/placements.tsx`, `HomeScreen.tsx` | done |
+| 7. Gallery `gallery/alerts` (fictitious payees / bank) + screenshots `docs/screens/b8/b8.5-*.png` (41, quantised): L1 dark / light / EN / 200 % / hidden / offline / pending / learning / empty dark + light / loading / failed / lower; history dark / light / 200 % / empty; B13 dark / light / EN / 200 % (+ lower) / hidden + PIN hint / answered elsewhere / read-only / offline; B14 dark / light / EN / 200 % (+ lower) / phone / legit / fraud / offline; B15 from B13 / B14 / EN / 200 % / normal / method. `node app/scripts/b8-screens.mjs … b8.5` | `app/src/app/gallery/alerts.tsx`, `docs/screens/b8/` | done |
+
+Checks: `npx jest` **207 passed + 1 live skipped** (+14 `alerts.test.ts`: bands, L1 order + highlight + header entry, targets / action line / detail screen, outcomes, reason phrases + mild / short / combination, FR + EN keys exist, headline incl. budget / concentration, B13 top 3 + icons, B15 weight words (score share and fallback) + bump + device lines, G8, answered elsewhere + outbox args, B14 steps incl. decisions, history groups), `tsc`, `expo lint` clean.
+
+### Decisions [B8.5] (one line each, composed from validated pieces)
+
+- "Compte beaucoup" = reason weight ≥ 35 % of the alert **score** (weights are score points 0-100 from the scorer); without a score, ≥ 35 % of the summed weights.
+- `amount_large` bump shown as a reason row "Montant d'au moins la moitié de votre solde" (X §1 note), weighted by its bump value × 100.
+- "Oui, c'est moi" turns the badge to **Normal** (B4 §6 "badge cross-fades to its new band/status"), like a legit bank decision; history then reads "C'était vous · 18 nov." + Normal.
+- Fictitious banks have **no phone** (no number that could belong to someone): B14 shows its designed "no bank phone" state (Fermer primary, "Votre banque vous contactera."). A real bank fills `ref.banks.phone`.
+- B13 "Compte" line = account name (the app holds no account number to mask "•• 4821").
+- B13 / B14 operation date is absolute ("1 déc. 2026, 08:26") instead of "Aujourd'hui, 03:10" (no day-relative helper with time yet).
+- Budget / concentration card lines reuse validated copy: N `budget80` / `budget100` titles ("Courses : 80 % du budget") and the C8 concentration banner ("Fonds S&P 500 dépasse votre seuil de 25 %.").
+- History outcome for budget / concentration rows: "Terminée" / "En cours" (B4 §5 lists only the scored outcomes); FR/EN composed.
+- L1 and history are ScrollViews (≤ 20 open alerts; history paged 20 at a time) instead of FlashList; B10 can swap if the Tecno shows dropped frames.
+- B13 → B14 after "Non" is an instant replace (no cross-fade yet); score moved > 70 while B13 is open switches on the next reload (Realtime / 30 s).
+- PIN gate: own C9 sheet (C3 dots + C4 keypad, O18 failure rules via `checkPin`); the hint says "Votre code vous sera demandé." when the plan uses the PIN.
+- The 40/70 number is never shown (G8 "no number"; C15 allows it in detail, B13 / B15 do not show it).
+- New icons from the validated list: moon, user-plus, shuffle, repeat, key-round, users, phone, shield, chart-no-axes-column-increasing, map-pin.
+
+### Blocked
+
+- Phone checks (system biometric prompt on answer, dialer, TalkBack order and polite live arrivals, halo frame budget): no phone in the chain (DEVICE_TEST).
+
+### Defects open
+
+- L5 (B5 finished state "Les alertes d'anomalies sont actives", shown once) not built; header shield icon only on Home (other tabs' headers have none yet); header icon "pop" on a live arrival not built.
+- Answers given in the web preview without SQLite are sent directly (no outbox): offline there is not queued (preview only).
+- Carried: G7 points not amounts, `get_risk.exposures` scope, C12 not on Home / Spending, G1 draw-on / morph, 1Y `get_asset` ≈ 23 KB, offline-created holdings without row, no delete for property / debt, FlashList web `collapsable` warning, `core.pick_category` unused.
+
+### Next: B8.6 — Push (FCM v1) (same branch, plan unchanged)
+
+Start: `cd app && npm ci`; read `design/screens/n-notifications.md` (types, channels, actions, copy incl. `budget80` / `budget100`, hidden amounts), API.md §2.10 `register_push_token`, §3 `notify` (Edge function stub → Expo push), BUILD_PLAN B8 "event → push ≤ 5 s p95 over 50 injected events" (`ops.push_log`). Push taps open `/alert/<id>` (B13 / B14 decide themselves) or `/alerts`; `openAlert()` in `app/src/screens/alerts/nav.ts`. Answer actions from the notification must go through the same gate + outbox (`useAnswer` in `app/src/state/alerts.ts`). Needs Franco: FCM V1 service-account key uploaded to expo.dev (ask once in French if missing, mark blocked).

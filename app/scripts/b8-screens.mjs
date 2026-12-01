@@ -180,5 +180,52 @@ if (want('b8.4')) {
   await shot('risk', 'b8.4-p8-banner-scroll', 's=risk&scheme=dark', async () => { await page.getByText('Voir', { exact: true }).click(); });
 }
 
+if (want('b8.5')) {
+  const S = [
+    ['b8.5-l1-dark', 's=list&scheme=dark'],
+    ['b8.5-l1-light', 's=list&scheme=light'],
+    ['b8.5-l1-en', 's=list&scheme=dark&lang=en'],
+    ['b8.5-l1-200', 's=list&scheme=dark&scale=2'],
+    ['b8.5-l1-hidden', 's=list&v=hidden&scheme=dark'],
+    ['b8.5-l1-pending-offline', 's=list&v=offline&scheme=light'],
+    ['b8.5-l1-pending', 's=list&v=pending&scheme=dark'],
+    ['b8.5-l1-learning', 's=list&v=learning&scheme=dark'],
+    ['b8.5-l1-empty-dark', 's=list&v=empty&scheme=dark'],
+    ['b8.5-l1-empty-light', 's=list&v=empty&scheme=light'],
+    ['b8.5-l1-loading', 's=list&v=loading&scheme=dark'],
+    ['b8.5-l1-failed', 's=list&v=failed&scheme=light'],
+    ['b8.5-history-dark', 's=history&scheme=dark'],
+    ['b8.5-history-light', 's=history&scheme=light'],
+    ['b8.5-history-200', 's=history&scheme=dark&scale=2'],
+    ['b8.5-history-empty', 's=history&v=empty&scheme=dark'],
+    ['b8.5-b13-dark', 's=b13&scheme=dark'],
+    ['b8.5-b13-light', 's=b13&scheme=light'],
+    ['b8.5-b13-en', 's=b13&scheme=dark&lang=en'],
+    ['b8.5-b13-200', 's=b13&scheme=dark&scale=2'],
+    ['b8.5-b13-hidden-pin', 's=b13&v=hidden&gate=pin&scheme=light'],
+    ['b8.5-b13-answered-elsewhere', 's=b13&v=answered&scheme=dark'],
+    ['b8.5-b13-readonly', 's=b13&v=readonly&scheme=light'],
+    ['b8.5-b13-offline', 's=b13&v=offline&scheme=dark'],
+    ['b8.5-b14-dark', 's=b14&scheme=dark'],
+    ['b8.5-b14-light', 's=b14&scheme=light'],
+    ['b8.5-b14-en', 's=b14&scheme=dark&lang=en'],
+    ['b8.5-b14-200', 's=b14&scheme=dark&scale=2'],
+    ['b8.5-b14-phone', 's=b14&v=phone&scheme=dark'],
+    ['b8.5-b14-legit', 's=b14&v=legit&scheme=light'],
+    ['b8.5-b14-fraud', 's=b14&v=fraud&scheme=dark'],
+    ['b8.5-b14-offline', 's=b14&v=offline&scheme=light'],
+    ['b8.5-b15-b13-dark', 's=b13&scheme=dark&why=1'],
+    ['b8.5-b15-b14-light', 's=b14&scheme=light&why=1'],
+    ['b8.5-b15-en', 's=b14&scheme=dark&lang=en&why=1'],
+    ['b8.5-b15-200', 's=b14&scheme=dark&scale=2&why=1'],
+    ['b8.5-b15-normal', 's=b13&v=normal&scheme=dark&why=1'],
+  ];
+  for (const [n, q] of S) await shot('alerts', n, q);
+  await shot('alerts', 'b8.5-l1-lower', 's=list&scheme=dark', scrollTo(700));
+  await shot('alerts', 'b8.5-b13-200-lower', 's=b13&scheme=dark&scale=2', scrollTo(900));
+  await shot('alerts', 'b8.5-b14-200-lower', 's=b14&scheme=dark&scale=2', scrollTo(900));
+  await shot('alerts', 'b8.5-b15-method', 's=b14&scheme=dark&why=1', async () => { await page.getByText('Comment fonctionne le score ?').click(); });
+}
+
 await browser.close();
 if (errors.length) { console.error('page errors:\n' + errors.join('\n')); process.exit(1); }

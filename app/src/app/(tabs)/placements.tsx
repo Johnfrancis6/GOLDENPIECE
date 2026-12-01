@@ -1,6 +1,6 @@
 /** Placements tab: S4 frame, P1 Portefeuille (B8.1), P7 Marchés (B7.6), P8 Risque + P9 Performance (B8.4); rows open P6 / P4 / P5, `+` sheet opens P3 (B8.2) / P4 / P5 (B8.3). */
-import { useCallback, useState } from 'react';
-import { router, useFocusEffect } from 'expo-router';
+import { useCallback, useEffect, useState } from 'react';
+import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useApp } from '../../state/app';
 import { useData } from '../../state/data';
 import { useMarkets } from '../../state/markets';
@@ -23,6 +23,15 @@ export default function PlacementsTab() {
   const ref = useTabScrollRef('placements');
   const [section, setSectionState] = useState<PSection>(lastSection);
   const setSection = (s: PSection) => { lastSection = s; setSectionState(s); };
+  // B8.5: a concentration alert ("Voir la répartition") opens Risque directly
+  const { section: asked } = useLocalSearchParams<{ section?: string }>();
+  const [seenAsk, setSeenAsk] = useState<string | undefined>(undefined);
+  if (asked !== seenAsk) {
+    setSeenAsk(asked);
+    if (asked === 'risk' || asked === 'portfolio' || asked === 'performance' || asked === 'markets') setSectionState(asked);
+  }
+  useEffect(() => { lastSection = section; }, [section]);
+  useEffect(() => { if (asked) router.setParams({ section: undefined }); }, [asked]);
   const mk = useMarkets(section === 'markets');
   const pf = usePortfolio(section === 'portfolio');
   const rk = useRisk(section === 'risk');

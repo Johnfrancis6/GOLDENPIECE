@@ -16,7 +16,7 @@ export type HelpContent = {
   title: string;
   sentences: string[];
   scale?: { kind: ScaleKind; pct: number; text: string } | null;
-  method?: { words: string; rows: [string, string][]; limits: string; formula?: string; past?: boolean } | null;
+  method?: { words: string; rows: [string, string][]; dataText?: string; limits: string; formula?: string; past?: boolean } | null;
 };
 
 export function FigureHelp({ help, onClose, initialMethod }: { help: HelpContent | null; onClose: () => void; initialMethod?: boolean }) {
@@ -49,7 +49,7 @@ function SectionTitle({ text }: { text: string }) {
   return <Txt spec={{ size: 13, lineHeight: 18, weight: 600 }} tone="secondary" accessibilityRole="header" style={{ marginTop: 20, marginBottom: 8 }}>{text}</Txt>;
 }
 
-function Method({ m }: { m: NonNullable<HelpContent['method']> }) {
+export function Method({ m }: { m: NonNullable<HelpContent['method']> }) {
   const { c } = useTheme();
   const t = useT();
   const [open, setOpen] = useState(false);
@@ -58,6 +58,7 @@ function Method({ m }: { m: NonNullable<HelpContent['method']> }) {
       <SectionTitle text={t('B12.words')} />
       <Txt v="body">{m.words}</Txt>
       <SectionTitle text={t('B12.data')} />
+      {m.dataText ? <Txt v="body">{m.dataText}</Txt> : null}
       {m.rows.map(([k, v]) => (
         <View key={k} accessible accessibilityLabel={`${k}, ${v}`} style={{ flexDirection: 'row', gap: 12, minHeight: 44, alignItems: 'center', borderBottomWidth: 1, borderBottomColor: c.border.hairline }}>
           <Txt v="body" tone="secondary" style={{ width: 110 }}>{k}</Txt>

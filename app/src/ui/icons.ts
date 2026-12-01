@@ -70,6 +70,16 @@ import Wallet from 'lucide-react-native/icons/wallet';
 import Wifi from 'lucide-react-native/icons/wifi';
 import WifiOff from 'lucide-react-native/icons/wifi-off';
 import X from 'lucide-react-native/icons/x';
+import Moon from 'lucide-react-native/icons/moon';
+import UserPlus from 'lucide-react-native/icons/user-plus';
+import Shuffle from 'lucide-react-native/icons/shuffle';
+import Repeat from 'lucide-react-native/icons/repeat';
+import KeyRound from 'lucide-react-native/icons/key-round';
+import Users from 'lucide-react-native/icons/users';
+import Phone from 'lucide-react-native/icons/phone';
+import Shield from 'lucide-react-native/icons/shield';
+import ChartNoAxesColumnIncreasing from 'lucide-react-native/icons/chart-no-axes-column-increasing';
+import MapPin from 'lucide-react-native/icons/map-pin';
 
 export const ICONS = {
   'arrow-left': ArrowLeft,
@@ -139,6 +149,16 @@ export const ICONS = {
   wifi: Wifi,
   'wifi-off': WifiOff,
   x: X,
+  'moon': Moon,
+  'user-plus': UserPlus,
+  'shuffle': Shuffle,
+  'repeat': Repeat,
+  'key-round': KeyRound,
+  'users': Users,
+  'phone': Phone,
+  'shield': Shield,
+  'chart-no-axes-column-increasing': ChartNoAxesColumnIncreasing,
+  'map-pin': MapPin,
 } as const;
 
 export type IconName = keyof typeof ICONS;
