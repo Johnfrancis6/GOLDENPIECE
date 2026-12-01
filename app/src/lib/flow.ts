@@ -42,12 +42,14 @@ export type AppState = {
   hideAmounts: boolean;
   /** T guided tour seen once (replayable later from Settings). */
   tourSeen: boolean;
+  /** S7 Thème (D4): system by default. */
+  theme: 'system' | 'dark' | 'light';
 };
 
 export const INITIAL: AppState = {
   v: 1, lang: null, country: null, step: 'language', mode: null, persona: null, email: null,
   security: null, pin: null, pinState: { failures: 0, lockedUntil: 0 }, deviceRegistered: false,
-  done: false, lockDelayS: 300, consents: null, hideAmounts: false, tourSeen: false,
+  done: false, lockDelayS: 300, consents: null, hideAmounts: false, tourSeen: false, theme: 'system',
 };
 
 /** Step dots (S1 §1): O2 1/5, O3 2/5, O7-O8 3/5, O10-O11 4/5, O12 5/5. */

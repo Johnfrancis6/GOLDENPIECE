@@ -72,7 +72,7 @@ export function HomeScreen({ scrollRef, onScroll, ...p }: HomeScreenProps) {
       style={{ flex: 1, backgroundColor: c.bg }} showsVerticalScrollIndicator={false}
       contentContainerStyle={{ paddingTop: insets.top, paddingBottom: TAB_BAR_CLEARANCE + insets.bottom }}>
       <Enter at={BUILD.header} dy={-8}>
-        <Header name={p.firstName} alert={open > 0} hidden={p.hidden} onEye={p.onEye}
+        <Header name={p.firstName} alert={open > 0} count={open} hidden={p.hidden} onEye={p.onEye}
           onProfile={() => p.onOpen('settings', t('dest.settings'))}
           onAlert={() => (open === 1 && h?.alerts.top ? p.onOpen('alert', t('banner.confirm'), h.alerts.top.id) : p.onOpen('alerts', t('dest.alerts')))} />
       </Enter>
@@ -86,7 +86,7 @@ export function HomeScreen({ scrollRef, onScroll, ...p }: HomeScreenProps) {
 }
 
 // ── header ──────────────────────────────────────────────────────────────────
-function Header({ name, alert, hidden, onEye, onProfile, onAlert }: { name: string | null; alert: boolean; hidden: boolean; onEye: () => void; onProfile: () => void; onAlert: () => void }) {
+function Header({ name, alert, count, hidden, onEye, onProfile, onAlert }: { name: string | null; alert: boolean; count: number; hidden: boolean; onEye: () => void; onProfile: () => void; onAlert: () => void }) {
   const { scheme } = useTheme();
   const t = useT();
   const A = H.header.avatar;
@@ -99,7 +99,7 @@ function Header({ name, alert, hidden, onEye, onProfile, onAlert }: { name: stri
       <Txt spec={H.header.greeting} accessibilityRole="header" style={{ flex: 1, marginLeft: 4 }} numberOfLines={2}>
         {name ? t('hello', { name }) : t('helloNoName')}
       </Txt>
-      {alert ? <RoundButton icon="shield-alert" label={t('a11y.alertOpen')} onPress={onAlert} dot fill={tk(H.header.iconButton.fill, scheme)} /> : null}
+      {alert ? <RoundButton icon="shield-alert" label={count === 1 ? t('S6.headerIcon.one') : t('S6.headerIcon.many', { n: count })} onPress={onAlert} dot fill={tk(H.header.iconButton.fill, scheme)} /> : null}
       <RoundButton icon={hidden ? 'eye-off' : 'eye'} label={hidden ? t('eye.show') : t('eye.hide')} onPress={onEye} fill={tk(H.header.iconButton.fill, scheme)} />
     </View>
   );
@@ -322,7 +322,7 @@ function StripBlock({ s, onOpen }: { s: NonNullable<Strip>; onOpen: HomeScreenPr
   );
 }
 
-function LearningCard({ days, ops }: { days: number; ops: number }) {
+export function LearningCard({ days, ops }: { days: number; ops: number }) {
   const { c } = useTheme();
   const t = useT();
   const LC = T.block.learningCard;

@@ -10,10 +10,12 @@ import { budgetableRoots, type BudgetDef } from '../../lib/budgets';
 import { Tree } from '../../lib/categories';
 import { loadSpending, monthName, ymOf } from '../../lib/spending';
 import { BudgetForm } from '../../screens/spending/BudgetForm';
+import { askPushNow } from '../../state/push';
 
 export default function BudgetRoute() {
   const { id } = useLocalSearchParams<{ id: string }>();
-  const { st, amountsHidden } = useApp();
+  const app = useApp();
+  const { st, amountsHidden } = app;
   const d = useData();
   const t = useT();
   const toast = useToast();
@@ -47,7 +49,7 @@ export default function BudgetRoute() {
       onClose={back}
       onSave={(category_id, amount) => {
         void engine.budgets.upsert({ id: cur?.id, category_id, amount, row_version: cur?.row_version })
-          .then(() => { void engine.replay().catch(() => {}); done('BF.saved'); });
+          .then(() => { void engine.replay().catch(() => {}); done('BF.saved'); if (!cur) askPushNow(app); });
       }}
       onDelete={cur ? () => {
         void engine.budgets.remove(cur.id).then(() => { void engine.replay().catch(() => {}); done('BF.deleted'); });

@@ -288,14 +288,13 @@ diagrams of §5 below.
 
 ## 6. Bank-card OCR (C10, S2-1)
 
-### 6.1 Packages [assumed versions, pinned in B8]
+### 6.1 Packages (pinned in B8.9)
 
 | Need | Package | Note |
 |---|---|---|
-| Camera + frame processors | `react-native-vision-camera` (v4.x, or the current major if it supports RN 0.88) | dev build only [verified C10] |
-| Worklets | `react-native-worklets-core` | required by frame processors |
-| On-device OCR | ML Kit Text Recognition v2 via a Vision Camera frame-processor plugin (`react-native-vision-camera-text-recognition` or equivalent maintained fork) | prefer the **unbundled** (Google Play services) model: ~0 MB in the APK instead of ~4 MB per ABI [assumed]; Tecno phones ship Play services |
-| Screen protection | `expo-screen-capture` | block screenshots + recents preview on the scan screen |
+| Camera | `expo-camera` ~58.0 (SDK-matched) | B8.9 choice: small stills (`takePictureAsync`, quality 0.5, no shutter sound, no EXIF) every frame instead of a Vision Camera frame processor — Vision Camera v5 needs Nitro + worklets + a separate OCR plugin, too much native risk for the APK budget; ~2-3 frames/s is enough for the 3-of-5 stability rule. Microphone permission blocked |
+| On-device OCR | `expo-text-extractor` 2.0.0 → ML Kit Text Recognition v2 **unbundled** (`play-services-mlkit-text-recognition`, ~0 MB in the APK; the model comes from Google Play services) | the still is deleted (`expo-file-system`) right after recognition, in a `finally` |
+| Screen protection | `expo-screen-capture` | screenshots + recents preview blocked on scan, manual entry and bench |
 | Fallback | manual entry (always visible) | |
 
 ### 6.2 Permission flow
