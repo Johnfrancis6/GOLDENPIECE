@@ -10,6 +10,7 @@ import { AppState as RNAppState, Platform } from 'react-native';
 import * as Network from 'expo-network';
 import { useApp } from './app';
 import { getEngine } from './engine';
+import { alertsChanged } from './alerts';
 import { NetworkError, type SyncEngine, type TxRow } from '../lib/sync';
 import type { Bootstrap, Home } from '../lib/api';
 import { freshness, type Freshness } from '../lib/home';
@@ -202,7 +203,7 @@ export function DataProvider({ children }: { children: ReactNode }) {
     return () => sub.remove();
   }, [refresh, replay]);
 
-  // Realtime: any change to my alerts → refresh Home (RLS limits rows to mine)
+  // Realtime: any change to my alerts → refresh Home and the mounted S6 screens (RLS limits rows to mine)
   useEffect(() => {
     if (!active) return;
     let ch: ReturnType<typeof api.sb.channel> | null = null;
@@ -211,7 +212,7 @@ export function DataProvider({ children }: { children: ReactNode }) {
       const uid = data.session?.user.id;
       if (!uid || !live) return;
       ch = api.sb.channel(`alerts:${uid}`)
-        .on('postgres_changes', { event: '*', schema: 'core', table: 'alerts', filter: `user_id=eq.${uid}` }, () => { void refresh(); })
+        .on('postgres_changes', { event: '*', schema: 'core', table: 'alerts', filter: `user_id=eq.${uid}` }, () => { alertsChanged(); void refresh(); })
         .subscribe();
     }).catch(() => {});
     return () => { live = false; if (ch) void api.sb.removeChannel(ch); };

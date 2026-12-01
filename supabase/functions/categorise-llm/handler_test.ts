@@ -1,6 +1,6 @@
 import { assert, assertEquals } from "@std/assert";
 import { type Backlog, buildMessages, groqChat, makeHandler, parseAnswer, pickModel } from "./handler.ts";
-import { buildMessages as pushMessages, makeHandler as notifyHandler } from "../notify/handler.ts";
+import { buildMessages as pushMessages, expoSend, makeHandler as notifyHandler } from "../notify/handler.ts";
 
 const backlog: Backlog = {
   categories: [{ id: "groceries.supermarket", fr: "Supermarché", en: "Supermarket" }, {
@@ -81,39 +81,82 @@ Deno.test("categorise-llm: end to end with fakes; 503 without key", async () => 
   assertEquals((await makeHandler(d, null)(req())).status, 503);
 });
 
-Deno.test("notify: stub records the outcome; data message per token; non-queued skipped", async () => {
+Deno.test("notify: Expo send, outcome recorded, dead tokens dropped, demo and non-queued skipped", async () => {
   const done: any[] = [];
-  const q = (status: string, tokens: string[]) => ({
+  const dropped: any[] = [];
+  const q = (status: string, tokens: string[], demo = false) => ({
     push_id: 7,
     status,
-    demo: true,
+    demo,
     tokens,
     payload: { channel: "security", type: "confirm" },
   });
-  const mk = (st: string, tokens: string[]) => ({
+  const mk = (st: string, tokens: string[], demo = false) => ({
     rpc: ((name: string, args: any) => {
       if (name === "cron_secret_ok") return Promise.resolve(true);
-      if (name === "notify_get") return Promise.resolve(q(st, tokens));
+      if (name === "notify_get") return Promise.resolve(q(st, tokens, demo));
       if (name === "notify_done") done.push(args);
+      if (name === "notify_drop_tokens") dropped.push(args);
       return Promise.resolve(null);
     }) as any,
     getCaller: () => Promise.reject(new Error("no")),
   });
   const req = (b: unknown) =>
     new Request("http://x", { method: "POST", body: JSON.stringify(b), headers: { "x-gp-cron": "s" } });
+  const sent: any[] = [];
+  const send = (m: any[]) => {
+    sent.push(m);
+    return Promise.resolve({
+      tickets: m.map((x: any) =>
+        x.to.includes("dead")
+          ? { status: "error" as const, details: { error: "DeviceNotRegistered" } }
+          : { status: "ok" as const, id: "tk-" + x.to }
+      ),
+    });
+  };
   assertEquals(
-    (await notifyHandler(mk("queued", ["ExponentPushToken[a]"]))(req({ push_id: 7 }))).status,
+    (await notifyHandler(mk("queued", ["ExponentPushToken[a]", "dead"]), send)(req({ push_id: 7 }))).status,
     200,
   );
-  assertEquals(done[0].p_status, "stub");
-  await notifyHandler(mk("queued", []))(req({ push_id: 7 }));
-  assertEquals(done[1].p_status, "no_token");
-  assertEquals((await (await notifyHandler(mk("stub", ["t"]))(req({ push_id: 7 }))).json()).skipped, true);
-  assertEquals((await notifyHandler(mk("queued", []))(req({ push_id: "x" }))).status, 400);
+  assertEquals(done[0].p_status, "sent");
+  assertEquals(done[0].p_ticket, "tk-ExponentPushToken[a]");
+  assertEquals(dropped[0].p_tokens, ["dead"]);
+  await notifyHandler(mk("queued", ["dead"]), send)(req({ push_id: 7 }));
+  assertEquals(done[1].p_status, "failed");
+  await notifyHandler(mk("queued", []), send)(req({ push_id: 7 }));
+  assertEquals(done[2].p_status, "no_token");
+  await notifyHandler(mk("queued", ["x"], true), send)(req({ push_id: 7 }));
+  assertEquals(done[3].p_status, "skipped_demo");
+  assertEquals(sent.length, 2, "demo and no-token send nothing");
+  assertEquals(
+    (await (await notifyHandler(mk("sent", ["t"]), send)(req({ push_id: 7 }))).json()).skipped,
+    true,
+  );
+  assertEquals((await notifyHandler(mk("queued", []), send)(req({ push_id: "x" }))).status, 400);
   const m = pushMessages(q("queued", ["a", "b"]) as any);
   assertEquals(m.length, 2);
   assertEquals(m[0].priority, "high");
   assertEquals(m[0].channelId, "security");
+  assertEquals((m[0].data as any).type, "confirm");
+  assertEquals("title" in m[0] || "body" in m[0], false, "data-only: no readable text leaves the server");
+  const b = pushMessages({ ...q("queued", ["a"]), payload: { channel: "budgets", type: "budget80" } } as any);
+  assertEquals(b[0].priority, "normal");
+  const c = pushMessages(
+    { ...q("queued", ["a"]), payload: { channel: "security", type: "cancel", silent: true } } as any,
+  );
+  assertEquals(c[0].priority, "high", "cancels must arrive quickly");
+});
+
+Deno.test("notify: expoSend maps HTTP errors and timeouts, keeps ticket order", async () => {
+  const ok = expoSend(() => Promise.resolve(Response.json({ data: [{ status: "ok", id: "1" }] })), "tok");
+  assertEquals(
+    (await ok([{ to: "a", data: {}, priority: "high", channelId: "security" }])).tickets.length,
+    1,
+  );
+  const down = expoSend(() => Promise.resolve(new Response("x", { status: 503 })), undefined);
+  assertEquals((await down([])).error, "expo_503");
+  const net = expoSend(() => Promise.reject(new TypeError("dns")), undefined);
+  assertEquals((await net([])).error, "expo_network");
 });
 
 Deno.test("groqChat switches to an available model when the configured one is gone (404)", async () => {

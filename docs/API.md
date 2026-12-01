@@ -40,8 +40,8 @@ types, written in build session B1).
 | Sign-up | Supabase Auth `signUp(email, password)` → e-mail OTP → `verifyOtp` | | session | — |
 | Device registration | `api.register_device` | `{p_device_id, label, platform, os_version, app_version, security_level, unlock_method}` | `{new_device: bool}` (writes `new_device` event) | 0.1 KB |
 | Consents | `api.record_consents` | `[{kind, granted, text_version}]` | `{ok}` | 0.1 KB |
-| Card scan | `api.save_card` | `{bin6, last4, brand, source}` | `{bank: {id, name} | null, banks_for_country: [{id,name}]}` | 0.5 KB |
-| Pick bank | `api.set_card_bank` | `{bank_id}` | `{ok}` | 0.1 KB |
+| Card scan | `api.save_card` | `{bin6, last4, brand, source}` | `{bank: {id, name} | null, brand, banks_for_country: [{id,name}]}` — one card per user (upsert); bank and brand from `ref.card_bins` when the BIN is known; fictitious banks of the profile country; 20/hour; `card.format` / `card.brand` / `card.source` (400) (**B8.9**) | 0.5 KB |
+| Pick bank | `api.set_card_bank` | `{bank_id}` | `{ok, bank{id,name}}` — a fictitious bank of the profile country or `bank_demo` ("Autre banque"); `card.none` (404), `card.bank` (400) (**B8.9**) | 0.1 KB |
 | Questionnaire | `api.save_questionnaire` | `{section, answers, version}` | `{risk_profile?}` | 0.1 KB |
 | Link account | Edge `provider-link-start` → `provider-link-complete` | `{institution, scopes}` → `{link_id, approve:true}` | consent descriptor `{institution_name, scopes[], history_days, simulated:true}` → `{accounts:[{id, kind, display_name, currency, balance}]}` | 1 KB |
 | Bootstrap (each login/launch online) | `api.bootstrap(p_etag)` | | `profile{language,country,timezone,ref_currency,risk_profile,hide_amounts_in_push,is_demo}`, `min_version`, `learning{active, days, ops}`, `consents_current[]`, `card{brand,last4,bank_name}`, `devices_count`, `flags{}` | 1.5 KB |
@@ -84,12 +84,14 @@ Size ≈ 2.5 KB; `not_modified` most opens.
 
 | Screen | Call | Request | Response | Size |
 |---|---|---|---|---|
-| Positions + allocation | `api.get_portfolio(p_etag)` | | `positions[{instrument_id, name, class, currency, qty, avg_cost, last_price, price_as_of, freshness: 'delayed'|'monthly'|'manual', value, value_ref, unrealised, unrealised_pct, realised, proxy_of}]`, `real_estate[{id, name, value_ref, valued_on, stale: bool}]`, `debts[{id, name, lender, balance_ref, rate_bp, monthly_payment}]` (**lender: BACKEND_NEEDS #7**), `allocation{class[], currency[], country[]}` (`{key, value_ref, share}`), `totals` | 4 KB |
-| Add trade | `api.add_trade` | `{p_client_id, instrument_id, side, trade_date, quantity, price, currency, fees}` | `{status: applied|rejected, reason_key?, position}`; enqueues recompute | 0.3 KB |
+| Positions + allocation | `api.get_portfolio(p_etag)` | | `positions[{instrument_id, name, class, currency, qty, avg_cost, last_price, price_as_of, freshness: 'delayed'|'monthly'|'manual', value, value_ref, unrealised, unrealised_pct, realised, proxy_of}]`, `real_estate[{id, name, value_ref, valued_on, stale: bool}]`, `debts[{id, name, lender, balance_ref, rate_bp, monthly_payment}]` (**lender: BACKEND_NEEDS #7**), `allocation{class[], currency[], country[]}` (`{key, value_ref, share}`), `totals`, **`change_month{abs, pct, from, to}`, `series_as_of` (B8.1)** | 4 KB |
+| Add trade | `api.add_trade(p_client_id, p_id, p_instrument_id, p_side, p_trade_date, p_quantity, p_price_minor, p_currency, p_fees_minor)` (**built B8.2**, migration `20261205000100_add_trade`) | price and fees in **minor units of `p_currency`** (one currency per position) | `{status: applied, id, position}` or `{status: rejected, reason_key: trade.sale_exceeds \| trade.currency, held? \| currency?}`; invalid input raises `trade.invalid` / `trade.instrument` / `trade.date`; idempotent on `p_client_id`; the `core.trades` trigger enqueues the recompute | 0.3 KB |
 | Instrument search | `api.search_instruments(p_q)` | | `[{id, name, class, currency, proxy_of}]` ≤ 20 | 1 KB |
-| Real estate | `api.upsert_real_estate`, `api.add_valuation` | `{p_client_id, id, name, country, currency}` / `{p_client_id, real_estate_id, value, valued_on}` | `{status}` | 0.1 KB |
-| Debts | `api.upsert_debt` | debt fields incl. `lender` (#7) | `{status}` | 0.1 KB |
+| Real estate | `api.upsert_real_estate(p_client_id, p_id, p_name, p_country, p_currency, p_value_minor?, p_valued_on?, p_base_version?)`, `api.add_valuation(p_client_id, p_real_estate_id, p_value_minor, p_valued_on)` (**built B8.3**, migration `20261206000100_real_estate_routes`) | create: value + date **required** (first valuation, same transaction; else `{status: rejected, reason_key: real_estate.value_required}`); edit: name / country with `p_base_version` (optimistic, like `upsert_debt`), optional value + date add an estimate; **currency fixed once created** (`rejected`, `real_estate.currency`); country ∈ `ref.countries` or null; date ≤ tomorrow | `{status: applied, id, row_version}` / `{status: conflict, current}`; `add_valuation` → `{status: applied, id, real_estate_id, value{m,c}, valued_on}`; invalid input raises `real_estate.invalid` / `real_estate.date`, another user's property `real_estate.not_found`; idempotent on `p_client_id`; the valuations trigger enqueues the recompute | 0.1 KB |
+| Debts | `api.upsert_debt` (B4) | debt fields incl. `lender` (#7); P5 (B8.3) sends `principal_minor = max(stored principal, balance)` (the form does not ask the principal) | `{status: applied, id, row_version}` / `{status: conflict, current}` | 0.1 KB |
 | Asset detail | `api.get_asset(p_instrument_id, p_range '3M'|'1Y'|'5Y', p_etag)` | | `candles[[d,o,h,l,c]]` (≤ 260 for 3M/1Y; **5Y = monthly candles, ≤ 60 — BACKEND_NEEDS #8**), `stats{last, change_1d, change_1y, vol_ann, beta, benchmark}`, `my_position?`, `attribution_text_key` | 6 KB |
+
+**App use (B8.1, migration `20261204000100_portfolio_p1`)**: P1 Portefeuille (S4, default section) calls `get_portfolio` through the payload cache with its etag when the section is shown (not again within 60 s) and on pull. Added: `change_month` = change of the investments (positions + real estate, cash excluded) between the latest batch day `to` and the latest day ≥ 30 days earlier `from`, from `analytics.portfolio_daily`, **buys / sells removed** (Σ `flow_ref_minor`), real estate first valued inside the window left out, debts not included; `pct` on the `from` value; null without 30 days of series. `series_as_of` = latest batch day. `real_estate[].stale` = valued more than **6 months** ago (design B10 §4; was 1 year). The app shows hero = `totals.investments_ref − totals.debts_ref` ("Valeur nette"), the change "sur 1 mois", "Cours au …" = newest delayed `price_as_of`; G4 / B11 merge `etf` + `index_proxy` into "Fonds" and `commodity` / `fx` into slot 6; B10 proxy subtitle uses the ticker (`instrument_id`), the position's `proxy_of` holds the underlying name. Measured on dev: a 3-position + 1-property user ≈ 3 KB raw.
 
 ### 2.5 Markets (§2.4)
 
@@ -140,6 +142,8 @@ Size ≈ 2.5 KB; `not_modified` most opens.
 
 ≈ 4 KB. Concentration threshold edit: `api.set_concentration_threshold(p_pct)`.
 
+**App use (B8.4, no server change)**: P8 Risque calls `get_risk` through the payload cache with its etag when the section is shown (not again within 60 s) and on pull. Tiles: `vol_ann`, `max_drawdown` (drawdown summary also uses this figure: the `drawdown` series is thinned and its lowest point can be shallower), `var95_1m.value_ref`, `beta` (`method_key = risk.method.beta_own_benchmark` → "Vous détenez le marché de référence"); "Données insuffisantes" says "Il faut {minimums.*_returns} jours de cours, vous en avez {n_obs}". The VaR sheet shows `var95_1d`, `cvar95_1d`, `var95_1m`, `cvar95_1m` (amount `value_ref` + share). `exposures` cover the whole wealth (bank `cash` / `momo` included): the app merges classes like G4 and says so under the list. `set_concentration_threshold` is called **online** (not the outbox); its `concentration` block replaces the shown one at once. Measured on dev: `get_risk` ≈ 5.5 KB raw / 1.5 KB gzip (151 drawdown points).
+
 ### 2.8 Performance (§2.7)
 
 | Call | Response | Size |
@@ -147,25 +151,33 @@ Size ≈ 2.5 KB; `not_modified` most opens.
 | `api.get_performance(p_period '1M'|'YTD'|'1Y'|'ITD', p_etag)` | `{period, start, end, twr, irr, annualised, pnl_ref, contributions{instrument[], class[]} ({key, name, avg_weight, return_ref, contribution, currency_effect}), currency_effect_total, status}` | 2.5 KB |
 | `api.get_performance_custom(p_from, p_to)` | same shape; computed live in SQL (ARCHITECTURE §14), ≤ 2 years; rate limit 20/user/hour | 2.5 KB |
 
+**App use (B8.4, no server change)**: P9 period bar Mois · Année · Depuis le début · Personnalisée → `1M` · `YTD` · `ITD` (payload cache per period, etag) · `get_performance_custom` live (not cached; 429 → "Trop de périodes demandées"). `contributions[].contribution` and `currency_effect_total` are **fractions of the return**: the app shows them as signed points ("+4,6 pts"), not amounts (the G7 / "Effet de change" previews show F amounts; a per-row `contribution_ref` amount would need the batch — open for B10). Class rows merged like G4 (`etf` + `index_proxy` = Fonds). Measured on dev: `get_performance` ≈ 0.95 KB raw / 0.4 KB gzip; `get_performance_custom` SQL 17-172 ms (first call cold), 5 windows of ≈ 2 years.
+
 ### 2.9 Alerts centre (§2.8)
 
 | Call | Request | Response | Size |
 |---|---|---|---|
 | `api.list_alerts(p_status 'open'|'all', p_cursor)` | | `items[{id, kind, band, score, status, reasons[{code, params}], tx{id, amount, cp_name, booking_ts}?, created_at, answered_at, decision{value, at}?}]` | 3 KB / 20 |
-| `api.get_alert(p_id)` | | + `score_breakdown{a_thr, a_if, f, m, learning, reasons[{code, params, s?, weight?}], bumps[{code, value}]}` (for the "Pourquoi ?" sheet), `timeline[{status, at}]` | 1.5 KB |
+| `api.get_alert(p_id)` | | + `score_breakdown{a_thr, a_if, f, m, learning, reasons[{code, params, s?, weight?}], bumps[{code, value}]}` (for the "Pourquoi ?" sheet), `timeline[{status, at}]`; **B8.5**: `tx` with `account{id, kind, display_name, institution}` and `op_type` (B13 "Compte"), `bank{id, name, phone}` (B14; `ref.banks.phone`, null for the fictitious banks → B14 "no bank phone" state), `answered{answer, at, device_id}` (B13 "déjà répondu sur un autre appareil": the app compares `device_id` with its own) | 1.5 KB |
 | `api.answer_alert` | `{p_client_id, p_alert_id, p_answer: 'me'|'not_me', p_device_id}` (after local sensitive-action gate) | `{status: confirmed_by_user|escalated|<unchanged for the bank band>, already_answered: bool, answer?}` (idempotent by `p_client_id`; 10/min) | 0.2 KB |
 | Realtime | channel `alerts:user` (Postgres Changes on `core.alerts`, RLS) | insert/update rows (same shape as list item) | 0.5 KB/event |
+
+**B8.5 app use.** L1 = `list_alerts('open')` (cached in the local `alerts` table), history = `list_alerts('all')` paged by `next_cursor`; B13 / B14 = `get_alert` (cached in `kv`, polled every 30 s while open, reloaded on every Realtime event). Reason weights are score points (0-100): B15 says "Compte beaucoup" when a reason weighs ≥ 35 % of the alert score. B13 answers go through the outbox (`apply_mutations` rpc `answer_alert`, args `{alert_id, answer: me|not_me, device_id}`; the outbox `client_id` is the idempotency key), after the local sensitive-action gate (system prompt, or the app PIN sheet when the plan confirms with the PIN).
 
 ### 2.10 Settings (§2.9)
 
 | Call | Purpose |
 |---|---|
 | `api.update_settings(p_client_id, {ref_currency, language, country, timezone, hide_amounts_in_push, data_saver, lock_delay_s, notif_prefs{security, budgets, markets}, first_name})` | settings (built B6, §6) |
-| `api.list_devices()` / Edge `account-revoke-device({device_id})` | devices list, remote sign-out |
+| `api.list_devices(p_current)` → `{devices[{id, model, platform, last_active_at, first_seen_at, approx_city (null: no IP geolocation in the prototype), is_current}]}` (current first, then last activity; revoked hidden) | devices list (B23, **B8.7**) |
+| `api.revoke_device(p_device_id, p_current)` → `{ok, already}` | remote sign-out of one own device (**B8.7**, RPC instead of an Edge function): `revoked_at`, push token cleared, its auth session (`core.devices.auth_session_id`, from the JWT `session_id` at `register_device` / `device_status`) deleted, event `device_revoked`; other user's / unknown → `device.unknown` |
+| `api.revoke_other_devices(p_current)` → `{ok, revoked}` | "Se déconnecter partout" (**B8.7**): every other device revoked and every other auth session of the user deleted; event `sign_out_all`; 10/h |
+| `api.device_status(p_device_id)` → `{revoked, known}` | called by the app at start and on return to the foreground (**B8.7**): a revoked device goes to sign-in (O9); refreshes `last_seen_at` + session link |
+| `bootstrap.profile` + `created_at`, `concentration_threshold_pct` | S7 profile card and "Seuil de concentration" value (**B8.7**) |
 | `api.record_security_event({type, details})` | app-side events (whitelist: pin_failed, settings_changed, device_security_changed, sign_out) |
-| `api.register_push_token({device_id, token})` | push |
-| Edge `account-export()` → `{url, expires_at}` | data export (sensitive action) |
-| Edge `account-delete({confirm: 'SUPPRIMER'})` | deletion (sensitive action) |
+| `api.register_push_token(p_device_id, p_token, p_enabled = true)` | push (**B8.6**): own, non-revoked device only (`device.unknown` / `device.other_user` / `device.revoked`); token 10-300 chars `[A-Za-z0-9_:[]-]` (`push.token`); a token lives on one device (re-registered elsewhere → cleared on the old one); `p_enabled=false` keeps the token with push off (Android permission denied); null token = off. Returns `{ok, push_enabled}` |
+| Edge `account-export()` → `{url, expires_at, bytes}` | data export (sensitive action, gated in the app; **B8.8**): `api.export_data` (service role) builds one JSON (`format: goldenpiece-export`, version 1: profile, consents, questionnaire, bank links, accounts, transactions + MoMo, cards, categories, rules, budgets, trades, corporate actions, real estate + valuations, debts, alerts, known payees, security events, devices without push token / session id), uploaded to private bucket `exports/<uid>/goldenpiece-<ts>-<rand>.json`, signed URL 24 h; event `export`; 3/hour; demo → 403 `export.demo`. Hourly `gp-export-sweep` → `{sweep: true}` + cron secret deletes files older than 24 h |
+| Edge `account-delete({confirm: 'SUPPRIMER'})` → `{deleted, files_left}` | deletion (sensitive action, gated in the app; **B8.8**): `'SUPPRIMER'` or `'DELETE'` (EN), else 400 `delete.confirm`; `api.account_delete` (service role) writes `ops.audit_log` `account.delete`, deletes the auth user (every row cascades), returns the export files, removed from Storage; 5/hour |
 | Edge `account-demo-reset()` | demo clones only: re-anchor template |
 | `api.reset_consent(kind, granted)` | consents |
 
@@ -174,8 +186,10 @@ Size ≈ 2.5 KB; `not_modified` most opens.
 `api.apply_mutations(p_items jsonb)` — `[{client_id, rpc, args}]` (≤ 20;
 `rpc` ∈ (built in B6: update_settings, upsert_debt, save_questionnaire; B7/B8 add) set_category, upsert_rule, delete_rule, upsert_budget,
 upsert_category, add_trade, upsert_real_estate, add_valuation,
-upsert_debt, update_settings) → `[{client_id, status:
+upsert_debt, update_settings, answer_alert (B8.5)) → `[{client_id, status:
 applied|duplicate|conflict|rejected, reason_key?, current?}]`.
+
+**B8.3 app-side args** (routed by migration `20261206000100_real_estate_routes`): `upsert_real_estate {id, name, country, currency, value_minor?, valued_on?, base_version?}`, `add_valuation {real_estate_id, value_minor, valued_on}`, `upsert_debt {id, name, lender, currency, principal_minor, balance_minor, annual_rate_bp, monthly_payment_minor, start_date, end_date, base_version}`. `get_portfolio.real_estate[]` also carries `value{m,c,r}`, `country`, `currency`, `row_version`; `debts[]` carries `balance`, `principal`, `start_date`, `end_date`, `row_version` (used to prefill P4 / P5).
 
 **B7.2 app-side args** (what the app queues; **routed since B7.4**, migration `20261202000100_categories_spending`). The outbox `client_id` is the idempotency key, so args carry no `p_client_id`:
 
@@ -187,6 +201,7 @@ applied|duplicate|conflict|rejected, reason_key?, current?}]`.
 | `upsert_category` | `{id, parent_id \| null, name, badge \| null, hidden, move_to?}` | upsert `core.user_categories`; `badge` = one of the 12 C21 palette keys (stored in `icon`); `hidden = true` hides its sub-categories too and moves their operations and rules to `move_to` (else the parent, else `other`), deletes their budgets. **Built B7.4**: `parent_id` nullable, no FK; trigger `core.check_parent_category` (null, a ref id, or a top-level user category of the same user: two levels at most) |
 | `upsert_budget` (B7.5) | `{id, category_id, amount, month?, base_version \| null}` | `api.upsert_budget` (create when `id` is new; `base_version` checked on edits) |
 | `delete_budget` (B7.5) | `{id}` | `api.delete_budget` (its open alert closed) |
+| `add_trade` (B8.2) | `{id, instrument_id, side: buy\|sell, trade_date, quantity, price_minor, currency, fees_minor}` | `api.add_trade` (P3). Sale > held (splits after the trade date applied) → `rejected` with `reason_key = trade.sale_exceeds`; another currency than the position's → `trade.currency`. A rejected result keeps its `reason_key` in the `apply_mutations` item (B8.2: business refusals returned as `{status: rejected}` are no longer reported as `applied`) |
 
 **User category ids** (B7.4): `'u:<uuid>'` everywhere (transactions, rules, budgets, `get_categories`, the app); mutations also accept a bare uuid (`core.cat_id`). Rule patterns are stored as typed (the app writes capitals) and matched as `core.norm_text(pattern)` inside `norm_text(remittance || ' ' || cp_name)`; user rules: longest pattern first (as the app's `pickRule`), then priority, id.
 
@@ -226,7 +241,7 @@ country list, fonts and tour data are in the APK).
 | `categorise-llm` | pg_cron every 5 min if backlog | batch ≤ 40, Groq JSON mode, writes `category_source='ai'` |
 | `market-refresh` | pg_cron (*/10 crypto, */15 quotes, hourly FX) | `{kind}` → upserts `mkt.*`, bumps `mkt.version` |
 | `market-eod` | pg_cron 22:30 UTC Mon-Fri; FRED 14:00 UTC daily | daily bars, Frankfurter, FRED |
-| `notify` | pg_net from `api.analyst_decide`, reminders, budget alerts, **concentration breach (nightly batch), learning finished** (BACKEND_NEEDS #6) | `{user_id, alert_id, kind}` → Expo push **data message** `{type, channel, alert_id?, title_key, args{op_type, operator, payee_short, time, bank, category, asset, share, threshold, pct, month, last_day, amount?, left?, budgeted?}, sent_at}`; payee shortened server-side ("Awa K."); `amount` only when the user turned "Montants visibles" on (BACKEND_NEEDS #6); budget types (B7.5) carry `pct`, `month`, `last_day` and, with amounts visible, `left` / `budgeted` as `{m, c}` |
+| `notify` | pg_net from `api.analyst_decide`, reminders, budget alerts, **concentration breach (nightly batch), learning finished** (BACKEND_NEEDS #6) | `{user_id, alert_id, kind}` → Expo push **data message** `{type, channel, alert_id?, title_key, args{op_type, operator, payee_short, time, bank, category, asset, share, threshold, pct, month, last_day, amount?, left?, budgeted?}, sent_at}`; payee shortened server-side ("Awa K."); `amount` only when the user turned "Montants visibles" on (BACKEND_NEEDS #6); budget types (B7.5) carry `pct`, `month`, `last_day` and, with amounts visible, `left` / `budgeted` as `{m, c}`. **B8.6**: `type = cancel` `{type, channel: security, alert_id, silent: true, sent_at}` when a 40-70 alert leaves `awaiting_user` without escalation (answered "me", closed) — the app dismisses notification `alert_id` on every device; reminder / bank alerted / decision reuse the alert id as notification id (replace). App renders the text from `N.*` keys (FR/EN). Latency: `ops.push_latency(p_since)` → `{n, p50_ms, p95_ms, max_ms, by_status}` from `push_log.created_at` (queued) to `sent_at` (Expo answered) |
 | `dispatch-batch` | pg_cron 02:00 UTC + every 5 min if `ops.recompute_queue` not empty | GitHub `POST /repos/Johnfrancis6/GOLDENPIECE/actions/workflows/<file>/dispatches` |
 | `simulated-analyst` | pg_cron every 2 min (S2-4, accepted) | decides escalated alerts of persona-based users older than 10 min from ground truth, `simulated=true` |
 | `account-cleanup` | pg_cron 03:00 UTC | deletes expired demo clones, exports, old rows (DATA_MODEL §5) |
@@ -456,7 +471,7 @@ Horizon, Banque de l'Équateur, "Banque (démo)") — `ref.operators`,
 | `api.scoring_params()` → `{bands, params[], user_overrides, rules[] (with sources), changes[≤ 100]}`; `api.reset_params(p_scope 'global'\|'users'\|'all')` | B5 | — |
 | B9.4: `api.scoring_params()` adds `rules_version`, `model {version, trained_at}` and per change `by` (analyst `user_ref`, `'simulated'` for the simulated analyst, null for batch) + `simulated`; `api.ops_series(p_days int = 14)` (analyst, aal2) → `[{day, alerts {info, ask, bank}, push_p95_ms, score_p95_ms}]`, one row per UTC day, 2-60 days (Ops tab G1 line) | B9.4 | — |
 | `api.ops_metrics()` → `{push_latency_ms_24h, ingest_to_alert_ms_24h, score_latency_ms_24h, alerts_24h, groq_backlog, groq_uncategorised_all, last_batch, quotas_today, model, model_eval, funnel_7d, as_of}` | B5 | — |
-| Edge `notify` (cron secret) `{push_id}` → reads `api.notify_get`, sends the N data message (Expo push **stubbed until B8**: status `stub`/`no_token`), `api.notify_done` | B5 | `notify_payload.json` |
+| Edge `notify` (cron secret) `{push_id}` → reads `api.notify_get`, sends the N data message through the **Expo push service** (B8.6: data-only, `priority` high for security and cancels, `ttl` 30 min security / 1 day others; optional `EXPO_ACCESS_TOKEN`), records `api.notify_done` with status `sent` / `failed` / `no_token` / `skipped_demo`; `DeviceNotRegistered` tokens → `api.notify_drop_tokens` | B5 / B8.6 | `notify_payload.json` |
 | Edge `categorise-llm` (cron secret, pg_cron `gp-categorise-llm` */5 → `ops.cron_llm`) → `{labels, updated}`; service-role RPCs `llm_backlog(p_limit ≤ 40)`, `llm_apply(p_items)`, `llm_job(...)`; pseudonymised labels (§9.4), consent `ai_categorisation` (demo personas count as consenting) | B5 | — |
 | Batch: `analytics.refresh_learning(user)`, `analytics.refresh_behaviour(user)` (nightly, `scoring_step.py`), Isolation Forest training (Sunday), G7 evaluation (nightly → `ops.model_eval`); pg_cron `gp-alerts` (every minute: reminders, escalation, simulated analyst, held notifications), `gp-rule-tuning` (Mon 04:17) | B5 | — |
 | `api.sync_transactions(p_cursor, p_limit ≤ 500, default 200)` → `{items[§2.3 row + account_id, row_version, updated_at, amount_ref, alert_id], next_cursor '<updated_at>\|<id>', has_more, ref_currency}` (keyset ascending by `(updated_at, id)` for first and incremental syncs; rows booked in the last 24 months; bad cursor → `INVALID sync.bad_cursor`) | B6 | — |

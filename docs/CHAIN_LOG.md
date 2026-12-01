@@ -1421,3 +1421,560 @@ Read first: `design/screens/s4-placements.md` (P1-P9), `s6-alerts.md`, `s7-setti
 ### Next: B8.1 — Portefeuille (new branch `build/b8-wealth-alerts-push` from `build/b7-accounts-spending-markets`)
 
 Start: `cd app && npm ci`; read `design/screens/s4-placements.md` §2 Portefeuille, `design/blocks/b1-networth-header.md`, `b10-holding-rows.md`, `b11-allocation-list.md`, `b12-help-sheet.md`, `design/charts/` G4, API.md §2.4 (`get_portfolio`). The S4 frame is `app/src/screens/placements/PlacementsScreen.tsx` (replace the "Bientôt" body for `portfolio`, set the default pill in `app/src/app/(tabs)/placements.tsx` to `portfolio`). Open a draft PR for B8.
+
+---
+
+## B8.1 — Portefeuille (P1) · 2026-11-30 · branch `build/b8-wealth-alerts-push`
+
+Started by the chain prompt (session B8.1). Branch `build/b8-wealth-alerts-push` already existed at the B7.6 head; work committed on it. Supabase Management API **200**: one migration applied to `goldenpiece-dev` only.
+
+### Done
+
+| Step | Where | State |
+|---|---|---|
+| 1. **Data**: `usePortfolio` → `get_portfolio` through the etag payload cache when Portefeuille is shown (60 s gap) and on pull; Placements now **opens on Portefeuille** (S4 order); banner / retry / pull follow the shown section | `app/src/state/portfolio.ts`, `app/src/app/(tabs)/placements.tsx` | done |
+| 2. **Server**: migration `20261204000100_portfolio_p1` — `get_portfolio` gains `change_month {abs, pct, from, to}` (investments over ~30 days from `analytics.portfolio_daily`, flows removed, real estate added inside the window left out) and `series_as_of`; real estate `stale` after **6 months** (B10 §4, was 1 year). pgTAP `portfolio_p1` **14/14**; `analytics` 33, `rls_core` 75, `api_skeleton` 22 still green on dev | `supabase/migrations/`, `supabase/tests/portfolio_p1.test.sql`, API.md §2.4 | done |
+| 3. **Hero** (B1 structure, no glow): "Valeur nette" + "?" (B12 short sheet: definition, the user's own figure, what the change counts), net = investments − debts, C5 change "sur 1 mois", "Cours au {date}, {time}"; hidden → "••• F CFA" + % only; 200 % → abbreviated hero | `app/src/screens/placements/Portfolio.tsx` | done |
+| 4. **Répartition**: B8-style title + summary sentence, C13 chips Classe · Devise · Pays, **G4** donut (SVG arcs, 2 dp gaps on the mid radius, ≥ 1.5° slices, 12 o'clock clockwise, draw-on 700 ms, chip cross-fade 320 ms, tap slice / row selects with others at 0.28, tap centre clears, ring hit test 76-100 dp), **B11** list (swatch, name, share over amount, selected fill, "Autres" → C9 sheet); fixed class slots (F1), currency / country slots kept for the session | same + `app/src/lib/portfolio.ts` | done |
+| 5. **B10 groups** Placements / Immobilier / Dettes with icon headings + subtotals; position rows (class · quantity unit · proxy ticker / prix mensuel / prix manuel / "Cours du" beyond 7 days, C5 change tag of `unrealised_pct`), real estate ("Estimé le …", warning tag "À réévaluer"), debts (lender · rate, "−" balance not red, "…/mois"); 200 %: value under the name; rows open `/soon` until P6 / P4 / P5 (B8.2 / B8.3) | same | done |
+| 6. **States**: C18 skeleton (hero bars, grey ring, rows), C19 empty "Aucun placement" + "Ajouter un achat" + text button "Ajouter un bien immobilier", failed without cache, C8 offline banner with cached content | same | done |
+| 7. Screenshots `docs/screens/b8/b8.1-*.png` (18): P1 dark / light / EN / dark 200 % / hidden / loading / failed / empty / offline / loss change; B10 groups dark / light / 200 %; B11 light 200 %; G4 selected, Devise, Pays; B12 sheet. `node app/scripts/b8-screens.mjs … b8.1` | `docs/screens/b8/` | done |
+
+Checks: `npx jest` **164 passed + 1 live skipped** (+8 `portfolio.test.ts`: net value on the validated example 44 295 000, held rows / empty, freshness, class slots + etf/index merge, session slots + 6 + Autres, arcs / gaps / min angle / hit test, units and subtitles, 6-month stale, rate and share formats), `tsc`, `expo lint` clean.
+
+### Measured (2026-11-30, dev)
+
+- `get_portfolio` for a demo diaspora investor (3 positions, 1 property, EUR reference): ≈ 3 KB raw; `change_month` −1,75 % over 31 Oct → 30 Nov.
+
+### Decisions [B8.1] (one line each, composed from validated pieces)
+
+- P1 hero label **"Valeur nette"** (S4 §2), not B1's "Patrimoine net": it excludes bank accounts (Home owns the full net worth).
+- Hero change line = **`change_month` from the batch series with buys / sells removed**, so a purchase is not shown as a gain; no B1 "Aujourd'hui" day line (no day series for the portfolio scope) — the third line is "Cours au {date}, {time}" (newest delayed quote), or "Valeurs au {date}" without quotes.
+- API classes → G4 classes: `equity` Actions, `etf` + `index_proxy` Fonds, `crypto` Crypto, `commodity` + `fx` "Matières premières" (slot 6), `real_estate` Immobilier; no bond class exists yet (slot 3 kept free).
+- Summary sentence: class keys use the validated "L'immobilier représente 86 % de vos actifs." pattern with the right article per class; currency "86 % de vos actifs sont en F CFA."; country "Côte d'Ivoire : 86 % de vos actifs." (country names do not take a fixed article); `INTL` = "International".
+- Currency keys: XOF / XAF both shown "F CFA" (one row each when both exist), EUR "Euro", USD "Dollar US".
+- Proxy subtitle on B10 shows the ticker ("Proxy : SPY", B10 copy); the API `proxy_of` holds the underlying name.
+- Quantity units: titres / parts / coin symbol (≤ 8 decimals) / "oz" for metals (`XAU`, `XAG`, `XPT`, `XPD`), else "unités".
+- G4 drawn with react-native-svg like the other charts (no Skia in the app yet); draw-on = sweep angle animated, ≤ 7 paths.
+- Donut centre texts keep their size at 200 % and the amount abbreviates ("65,9 M F"); B11 rows carry the large text.
+- "?" sits outside the grouped hero label so TalkBack reaches it separately.
+
+### Blocked
+
+- Phone checks (TalkBack reading, 200 % on the Tecno): no phone in the chain (DEVICE_TEST).
+
+### Defects open
+
+- The nightly batch is the only source of `change_month`; a user created today has no change line until 30 days of series exist (by design, null → line hidden).
+- FlashList web `collapsable` dev warning; `core.pick_category` unused: unchanged.
+
+### Next: B8.2 — P6 asset detail + P3 add trade (same branch, plan unchanged)
+
+Start: `cd app && npm ci`; read `design/screens/s4-placements.md` §3 P6 / P3, `design/blocks/b8-chart-frame.md`, `b18-form.md`, `design/charts/g0-g1-g2.md`, `g6-candlestick.md`, API.md §2.4 (`get_asset`, `search_instruments`, `add_trade`). P1 rows call `onPosition` (now `/soon`) in `app/src/app/(tabs)/placements.tsx`; P7 rows call `onQuote`. `ChangeTag` is exported from `app/src/screens/placements/Portfolio.tsx`.
+
+---
+
+## B8.2 — P6 asset detail + P3 add trade · 2026-11-30 · branch `build/b8-wealth-alerts-push`
+
+Started by the chain prompt (session B8.2). Supabase Management API **200**: one migration applied to `goldenpiece-dev` only.
+
+### Done
+
+| Step | Where | State |
+|---|---|---|
+| 1. **Server**: migration `20261205000100_add_trade` — `api.add_trade` (idempotent on the outbox client_id; instrument active and not FX / peg; quantity > 0, price / fees ≥ 0 in minor units, date ≤ tomorrow; **one currency per position** → `trade.currency`; **sale > held** with splits after the trade date → `trade.sale_exceeds`; advisory lock per user + instrument) and the `apply_mutations` route; business refusals (`{status: rejected}`) now come back as `rejected` with their `reason_key` (they were reported `applied` before). pgTAP `add_trade` **16/16**; `app_sync` 30, `budgets` 36, `categories_spending` 39, `market` 40, `rls_core` 75, `schema_guard` 11 still green on dev | `supabase/migrations/`, `supabase/tests/add_trade.test.sql`, API.md §2.4 / §2.11 | done |
+| 2. **P6** `/asset/<id>` (`get_asset` through the etag payload cache per instrument + range, range remembered for the session): sub-page header; hero class · market caption, C14 proxy tag, price (instrument currency / unit), C5 day change "aujourd'hui", freshness (delayed / closing / monthly); B8 frame "Évolution du cours" + summary sentence, value / change lines driven by the scrub (date, and "O · H · B · C" for candles), C13 chips **3M · 1A · 5A** + **Courbe · Bougies** icon segments (hidden for monthly series), **G1** monotone line + 13-stop area, **G6** candles (body 60 % of slot, min 2 dp, doji 1 dp, wick 1 dp; 1A grouped **weekly** in the app, 5A monthly from the API), 3 value labels right, ≤ 4 time labels, previous / next, "Voir en tableau" (date / close, or 5-column OHLC), freshness; "Ma position" card (Valeur, Quantité with unit, Prix moyen d'achat, Plus-value latente + C5 tag, réalisée only when ≠ 0) + "Ajouter un achat ou une vente" / not held → "Ajouter un achat"; "Chiffres clés" B7 two tiles Volatilité / Bêta (+ B12 sheets, "Données insuffisantes" reasons); attribution sentences; loading / failed / offline / hidden / 200 % | `app/src/screens/placements/AssetDetail.tsx`, `app/src/lib/asset.ts`, `app/src/state/asset.ts`, `app/src/app/asset/[id].tsx` | done |
+| 3. P1 position rows and P7 quote rows open P6; S4 `+` → "Ajouter un achat ou une vente" opens P3 (real estate / debt stay `/soon` until B8.3) | `app/src/app/(tabs)/placements.tsx` | done |
+| 4. **P3** `/trade/new` (B18): `x` + C10 "Abandonner la saisie ?" when dirty; Achat · Vente chips; Placement search pill → tall sheet (`search_instruments`, 250 ms debounce, offline sentence); Date → C9 month-grid sheet (no future day); Quantité + Prix unitaire on one row at 100 % (one column at 200 %), "," or "." decimals; price currency suffix tappable (C9 list) unless the position fixes it; Frais; live total; pinned Enregistrer + offline caption. **Sale > held** → "Vous détenez 5 parts." on Quantité (local); first invalid field gets the error and focus | `app/src/screens/placements/TradeForm.tsx`, `app/src/lib/trade.ts`, `app/src/app/trade/new.tsx` | done |
+| 5. **Outbox `add_trade`**: online → spinner ≤ 1 s waiting for this item's replay answer → toast "Opération ajoutée" (or the server reason under its field, form stays); offline → "Enregistré · en attente de connexion"; queued trades → C14 "En attente" on the B10 row; a refused item → C8 error banner on P1 "Une opération n'a pas été acceptée" · Voir → form prefilled with the reason (saving replaces the refused item); an applied trade reloads `get_portfolio` | `app/src/state/portfolio.ts`, `Portfolio.tsx`, `PlacementsScreen.tsx` | done |
+| 6. Screenshots `docs/screens/b8/b8.2-*.png` (28, quantised): P6 dark / light / EN / 200 % (top + lower) / 3M candles + scrub light / 1A weekly candles / 5A candles / line scrub / monthly (cacao) / loading / failed / offline / table / lower (Ma position + Chiffres clés) / hidden / not held; P3 new / buy dark / buy light 200 % / EN / search / date / sale > held / rejected reason; P1 rejected banner, pending tags. `node app/scripts/b8-screens.mjs … b8.2` | `docs/screens/b8/` | done |
+
+Checks: `npx jest` **175 passed + 1 live skipped** (+11 `asset.test.ts`: candles per range and weekly grouping, monotone path, candle geometry, ticks / labels / scrub dates, range change, Ma position, decimal parsing, minor units / total / currency choice, validation incl. sale > held, outbox args), `tsc`, `expo lint` clean.
+
+### Measured (2026-11-30, dev)
+
+- `get_asset` SPY: 3M 63 daily candles ≈ 6.5 KB raw, 1Y 250 daily ≈ 23 KB, 5Y 60 monthly ≈ 6.3 KB (API.md says 6 KB: 1Y is ~4× that; candidates for B10: send weekly 1Y from the server, or trim to 4 significant digits).
+
+### Decisions [B8.2] (one line each, composed from validated pieces)
+
+- 1A candles are grouped weekly **in the app** (G6 §1, ≤ 60 candles); the line keeps the 250 daily closes. The server still sends daily 1Y (see Measured).
+- B8 value line = last close of the drawn series (yesterday's close for intraday instruments); the hero shows the latest delayed quote. The summary and change use the line series in both modes so Courbe / Bougies never disagree.
+- Summary sentence "Le cours a gagné / perdu {p} % sur 3 mois / 1 an / 5 ans." (B8 §7 pattern with "le cours" as object: a fixed article per instrument name is not reliable).
+- Courbe · Bougies drawn as two icon segments (G6 §3: five text chips do not fit one row at 360 dp); range default **1A**, remembered for the session.
+- Charts drawn with react-native-svg like G2 / G4 (no Skia in the app yet); draw-on / morph motion not built — cross-fade 320 ms on range / mode change (reduced motion: none). Recorded as a defect for B10 (G1 §4 motion).
+- Bêta for an instrument that is its own benchmark (SPY) shows "1,00 · C'est le marché de référence" instead of "Données insuffisantes".
+- "Ma position" quantity label "Quantité" with the B10 unit ("5 parts", "0,0125 BTC") instead of "Titres" (S4 says Titres; funds, crypto and metals are not "titres").
+- Market prices are not hidden by the eye (they are not the user's amounts); position amounts are.
+- P3 price currency: the position's currency when one exists (locked, caption says so), else the instrument currency when it is XOF / XAF / EUR / USD, else the user's reference; the server enforces one currency per position.
+- Date sheet = C9 sheet with a month grid (Monday first, future days disabled), the selected day in the chip "selected" fill.
+- Server refusals of `add_trade` are shown in the form (online, within 1 s) or later through the P1 banner; the refused outbox item is kept until the user saves the corrected form (then discarded).
+- Quantity accepts 8 decimals (crypto); price up to 6 decimals typed, stored rounded to the currency's minor unit.
+
+### Blocked
+
+- Phone checks (scrub feel, 3 dp candle bodies on the Tecno LCD — G6 §5, TalkBack order): no phone in the chain (DEVICE_TEST).
+
+### Defects open
+
+- G1 draw-on (1100 ms) and period morph (550 ms) not built (SVG, static path + cross-fade); B10 or a Skia pass.
+- 1Y `get_asset` payload ≈ 23 KB (4× API.md's 6 KB budget).
+- A trade queued offline for an instrument not yet held shows no row until the server applies it (the "En attente" tag only marks existing rows).
+- FlashList web `collapsable` dev warning; `core.pick_category` unused: unchanged.
+
+### Next: B8.3 — Real estate + debts (same branch, plan unchanged)
+
+Start: `cd app && npm ci`; read `design/blocks/b18-form.md` (P4 / P5 fields), S4 §3 P4 / P5, B10 §4 rows, API.md §2.4 (`upsert_debt` exists; build `upsert_real_estate`, `add_valuation` + `apply_mutations` routes in a migration via `python3 scripts/sb_api.py migrate`, pgTAP like `supabase/tests/add_trade.test.sql`). Reuse `PickField` / `DecimalField` / `DateSheet` patterns of `app/src/screens/placements/TradeForm.tsx` (export them if shared), the outbox flow of `app/src/app/trade/new.tsx`. P1 rows call `onRealEstate` / `onDebt` (now `/soon`) and the S4 `+` sheet calls `add('realEstate' | 'debt')` in `app/src/app/(tabs)/placements.tsx`.
+
+**Chain depth limit reached** (B8.2): `create_session` refused ("lineage depth 8"). Franco starts **B8.3** by hand (new session on this repository, branch `build/b8-wealth-alerts-push`, prompt: "Read docs/AUTORUN_BACKEND.md on branch build/b8-wealth-alerts-push and follow it exactly: you are session B8.3."); that resets the count.
+
+---
+
+## B8.3 — Real estate (P4) + debts (P5) · 2026-12-01 · branch `build/b8-wealth-alerts-push`
+
+Started by hand by Franco (chain depth reset after B8.2). Supabase Management API **200**: one migration applied to `goldenpiece-dev` only.
+
+### Done
+
+| Step | Where | State |
+|---|---|---|
+| 1. **Server**: migration `20261206000100_real_estate_routes` — `api.upsert_real_estate` (create needs the first valuation, stored in the same transaction; edit name / country with `base_version` → `conflict`; currency fixed once created → `rejected real_estate.currency`; country checked against `ref.countries`; idempotent on the outbox client_id) and `api.add_valuation` ("Nouvelle estimation", own property only, date ≤ tomorrow); both routed by `apply_mutations` (`upsert_debt` was already routed). pgTAP `real_estate` **20/20** (create, replay, stale > 6 months, new estimate in `get_portfolio`, edit / conflict / currency, value required, unknown country, future date, 3-item batch incl. a debt, recompute enqueued, other user refused); `add_trade` 16, `app_sync` 30, `portfolio_p1` 14, `rls_core` 75, `schema_guard` 11, `analytics` 33, `budgets` 36, `categories_spending` 39, `api_skeleton` 22 still green on dev | `supabase/migrations/`, `supabase/tests/real_estate.test.sql`, API.md §2.4 / §2.11 | done |
+| 2. **Shared B18 pieces** moved out of P3: `FormHeader` (`x` + title), `FormFooter` (pinned C1 + caption), `PickField` (now also a locked state), `DecimalField` (currency suffix now **inside** the field row through a new `Input.trailing` slot — it floated above the value at 200 %), `DateSheet` (optional `max` / no limit, "Sans date"), `CurrencySheet`; `enqueueAndWait` (outbox + ≤ 1 s answer) shared by P3 / P4 / P5 | `app/src/screens/placements/FormPieces.tsx`, `app/src/state/outboxSave.ts`, `app/src/ui/Input.tsx` | done |
+| 3. **P4** `/realestate/<id\|new>` (B18): new → Nom · Pays (tall search sheet: the user's country + F CFA zone first, then all) · Devise (C9) · Valeur · Date d'estimation; editing → Nom · Pays · Devise locked + caption, "Dernière estimation" card (amount, "Estimé le …", "À réévaluer" tag), **"Nouvelle estimation"** heading + Valeur · Date. Save: create → `upsert_real_estate`; only an estimate → `add_valuation`; name / country changed → `upsert_real_estate` with `base_version` (the estimate rides along). Server reasons under their field; conflict → reloads and says "Modifié sur un autre appareil" | `app/src/screens/placements/RealEstateForm.tsx`, `app/src/app/realestate/[id].tsx` | done |
+| 4. **P5** `/debt/<id\|new>` (B18): Nom · Prêteur (facultatif) · Reste dû (tappable currency suffix) · Taux annuel % + Mensualité (one row at 100 %) · Début · Fin (optional, end may be in the future, "Sans date"); `upsert_debt` through the outbox, prefilled from `get_portfolio.debts` | `app/src/screens/placements/DebtForm.tsx`, `app/src/app/debt/[id].tsx`, `app/src/lib/holdings.ts` | done |
+| 5. **S4 wiring**: `+` sheet opens P3 / P4 / P5; P1 real-estate and debt rows open P4 / P5; queued items show C14 "En attente" on their row (key = instrument / property / debt id); a refused item of any of the four rpcs → the P1 C8 banner opens its own form prefilled with the reason; any applied / conflicting item reloads `get_portfolio` | `app/src/app/(tabs)/placements.tsx`, `app/src/state/portfolio.ts`, `Portfolio.tsx` | done |
+| 6. Screenshots `docs/screens/b8/b8.3-*.png` (21, quantised): P4 new dark / filled light / EN / 200 % (top + lower) / errors / edit / edit stale / currency refused / country sheet / date sheet; P5 new / edit light + dark / EN / 200 % / errors / end-date sheet / conflict; S4 `+` sheet; P1 pending property + debt. B8.2 P3 shots re-taken (suffix change). `node app/scripts/b8-screens.mjs … b8.3` | `docs/screens/b8/` | done |
+
+Checks: `npx jest` **184 passed + 1 live skipped** (+9 `holdings.test.ts`: P4 validation new / edit, args create / edit / valuation, rate % → bp, debt validation and args incl. principal ≥ balance, minor ↔ text, outbox row keys, Monday month grid), `tsc`, `expo lint` clean.
+
+### Decisions [B8.3] (one line each, composed from validated pieces)
+
+- Titles: "Nouveau bien immobilier" / "Bien immobilier", "Nouvelle dette" / "Dette" (B18 names only P3's "Nouvelle opération").
+- P4 editing: "Nouvelle estimation" is a heading + Valeur / Date inside the form, saved by the one pinned "Enregistrer" (B18: one footer action); an empty value just saves name / country.
+- A property's currency cannot change (its valuations are stored in that currency); the field is locked with a caption, the server refuses it too.
+- The first valuation is created with the property (one outbox item) so a property never exists without a value.
+- P5 does not ask the original amount (B18 P5 fields); `principal_minor` keeps the stored one and never goes below the balance (new debt: principal = balance).
+- Valeur / Date and Début / Fin are one field per row: dates ("Aujourd'hui, 1 déc. 2026") do not fit half a 360 dp row. Taux + Mensualité keep the B18 pair at 100 %.
+- Rate typed in % with ≤ 2 decimals (6,5 → 650 bp), ≤ 100 %; the server allows 0-100 %.
+- Country sheet: suggestions (user's country, F CFA zone) then all countries, like onboarding O3; field icon `search` (no globe / map-pin icon in the validated set).
+- No delete for properties / debts in this part (not in the plan or the design); noted for B8.7 / B10.
+
+### Blocked
+
+- Phone checks (keyboard over pinned footer, TalkBack field order on the Tecno): no phone in the chain (DEVICE_TEST).
+
+### Defects open
+
+- A property or debt created offline shows no row until the server applies it (same as trades, B8.2).
+- No way to delete a property or a debt (API has no route yet).
+- G1 draw-on / morph, 1Y `get_asset` ≈ 23 KB, FlashList web `collapsable` warning, `core.pick_category` unused: unchanged.
+
+### Next: B8.4 — Risque + Performance (P8, P9) (same branch, plan unchanged)
+
+Start: `cd app && npm ci`; read `design/screens/s4-placements.md` §2 Risque / Performance, blocks B7, B8, B10 §5 (excluded), B11, B12, C8, charts G1 (drawdown), G7; API.md §2.4-§2.5 (`get_risk`, `set_concentration_threshold`, `get_performance`, `get_performance_custom`). The S4 frame `app/src/screens/placements/PlacementsScreen.tsx` still shows "Bientôt" for `risk` / `performance`; data hooks follow `app/src/state/portfolio.ts`. Form pieces for the threshold sheet: `FormPieces.tsx`.
+
+---
+
+## B8.4 — Risque (P8) + Performance (P9) · 2026-12-01 · branch `build/b8-wealth-alerts-push`
+
+Started by the chain prompt (session B8.4). Supabase Management API **200**: read-only queries on `goldenpiece-dev` (payload shapes, timing); **no migration** (the B4 RPCs cover P8 / P9).
+
+### Done
+
+| Step | Where | State |
+|---|---|---|
+| 1. **Data**: `useRisk` → `get_risk` through the etag payload cache (60 s gap, pull); `setThreshold` → `set_concentration_threshold` online, its `concentration` replaces the shown block at once; `usePerformance` → `get_performance(1M \| YTD \| ITD)` cached per period, custom → `get_performance_custom` live (old values cleared, 429 → own state). Pull / retry / banner follow the shown section | `app/src/state/risk.ts`, `app/src/app/(tabs)/placements.tsx` | done |
+| 2. **P8 Risque**: C8 warning banner on a breach ("Voir" scrolls to Concentration); B7 2 × 2 tiles Volatilité · Perte maximale · VaR 1 mois (amount + unit) · Bêta (moins / comme / plus que le marché; own benchmark), "Données insuffisantes" with "{m} jours sur {n} requis"; "Voir VaR 1 jour et CVaR" C9 sheet (4 amounts + share); B8 "Baisses depuis le sommet" G1 drawdown (line + area below zero in `loss`, zero line 40 %, round ticks, ≤ 4 month labels, scrub, "Voir en tableau"); Concentration (breach rows with "Seuil {s} %" + "Au-dessus" tag, others / all / none sentence, "Modifier le seuil" → tall C9 sheet with the C4 keypad in %, 5-100); Exposition (C13 Classe · Devise · Pays + B11 rows without donut, scope caption); Hors calcul de risque (B10 excluded rows); loading / failed / pending / empty (+ excluded list when only real estate) / hidden / 200 % | `app/src/screens/placements/Risk.tsx`, `app/src/lib/risk.ts` | done |
+| 3. **B12 for risk / performance figures**: short sheet (definition, the user's figure, how to read it), **neutral Faible · Moyen · Élevé scale** (b12 §3 thresholds, no colour, clamped marker, value above) for vol / max drawdown / VaR / CVaR, "En savoir plus" → tall method sheet (Le calcul en mots, Données utilisées: Période · Cours · Hors calcul, Limites + "Le passé ne prédit pas l'avenir.", folded Formule in words) | `app/src/screens/placements/FigureHelp.tsx` | done |
+| 4. **C12 period bar** "Période" (expandable, 240 dp menu over the content, check + selected colour, chevron turns, back / outside tap closes) — first use; Home / Spending still use their own selectors | `app/src/ui/PeriodBar.tsx` | done |
+| 5. **P9 Performance**: period bar Mois · Année (default, remembered for the session) · Depuis le début · Personnalisée (C9 sheet Du / Au with the month-grid DateSheet, order / future / ≤ 2 years checks); "Du … au …" line; B7 TWR / TRI tiles with C5 icon + colour (TRI "Non calculable", annualised "Par an"); B8 "Ce qui a compté" **G7** (Par actif · Par classe, centre zero axis, bars grow 600 ms staggered 40 ms, max 6 + "Autres", summary best / worst, "Voir en tableau" name / contribution / share of TWR); wide B7 "Effet de change"; custom period → tile + G7 skeletons while loading; rate-limited, insufficient, pending, empty, failed states | `app/src/screens/placements/Performance.tsx` | done |
+| 6. Gallery route `gallery/risk` (fixtures from dev payloads with fictitious names) + screenshots `docs/screens/b8/b8.4-*.png` (47): P8 dark / light / EN / 200 % (top + lower) / hidden / insufficient / 2 breaches / loading / failed / empty / real-estate only / offline / lower / bottom / exposure by class / banner "Voir" scroll; B12 vol + max drawdown scales, VaR insufficient, method sheet, TWR, contribution; VaR sheet; threshold sheet dark / light; G1 scrub, table; P9 dark / light / EN / 200 % (top + lower) / loss / by class / period menu dark + light / custom sheet / custom / custom loading / rate limited / insufficient / TRI n/a / empty / loading / table / lower. `node app/scripts/b8-screens.mjs … b8.4` | `app/src/app/gallery/risk.tsx`, `app/src/dev/*.fixture.json`, `docs/screens/b8/` | done |
+
+Checks: `npx jest` **193 passed + 1 live skipped** (+9 `risk.test.ts`: figures / insufficient / no quoted asset, B12 levels + clamped axis, %, beta, points formats, deepest fall + peak + ticks, threshold typing 5-100, exposure class merge, G7 rows 6 + Autres + order, bar lengths + best / worst, custom period checks), `tsc`, `expo lint` clean.
+
+### Measured (2026-12-01, dev)
+
+- `get_risk` (2-position demo user): ≈ 5.5 KB raw / **1.5 KB gzip** (151 drawdown points); `get_performance` ≈ 0.95 KB raw / 0.4 KB gzip.
+- `get_performance_custom` (≈ 2-year windows, 5 calls, rolled back): SQL **17-172 ms** (first call cold) — the "custom period ≤ 1 s" criterion holds server-side with margin; the phone round trip is a DEVICE_TEST item.
+
+### Decisions [B8.4] (one line each, composed from validated pieces)
+
+- G7 rows and "Effet de change" show **points of performance** ("+4,6 pts"), not F amounts: the API's `contribution` / `currency_effect_total` are fractions of the return (B12 copy already says "{v} points"); amounts would need a batch change (defect below).
+- Drawdown summary and the "Perte maximale" tile use the `max_drawdown` figure (one decimal, "−16,6 %"); the month comes from the drawn series' lowest point (the series is thinned to ≤ 260 points and can be shallower).
+- Risk tiles section title "Vos chiffres de risque" (B7 needs a title; the preview shows none — kept short, one line).
+- Exposition summary says "**avoirs**" ("80 % de vos avoirs sont en F CFA.") and a caption "Comptes, placements et biens compris": the batch exposures include bank / mobile-money balances and real estate, so "vos placements" (preview) would be wrong. Default chip **Devise** (the preview's summary is a currency one).
+- Exposure classes: `cash` "Comptes", `momo` "Mobile money", others merged like G4 (`etf` + `index_proxy` = Fonds).
+- Concentration sentence under the rows: "Les autres placements sont sous le seuil." / "Tous vos placements cotés dépassent le seuil." (shares sum to 100 %) / "Aucun placement ne dépasse votre seuil de {s} %.".
+- Banner with 2+ breaches: "{n} placements dépassent votre seuil de {s} %."; icon `circle-alert` (the C8 warning default `wifi-off` is the offline one).
+- Threshold sheet is **tall** (title, sentence, 40 dp value + "%", range line, C4 keypad, pinned Enregistrer): a short sheet cut the keypad at 800 dp. Saved online only; offline → "Hors ligne : réessayez avec le réseau." (a setting whose answer changes the screen, not an outbox item).
+- Insufficient tile sentence "{m} jours sur {n} requis" (2 lines at 100 %); the B12 sheet keeps the validated "Il faut {n} jours de cours, vous en avez {m}.".
+- TRI sentence "Votre argent, dépôts compris" (preview "versements compris" takes 3 lines in the 152 dp tile; B7 says shorten the copy, not the type).
+- Period bar options = C12 tokens (`1M`, `YTD`, `ITD`, custom); API `1Y` not offered. Custom value shown in the bar as "1 juin – 30 nov.".
+- Empty P9 = `ITD` insufficient with no contribution (no quoted asset); a short period with too little history shows the tiles' insufficient state instead.
+- Volatility "read" sentence follows the B12 level (low / mid / high copy); scale thresholds unchanged from b12 §3 (Franco may tune).
+- Charts drawn with react-native-svg like G1 / G4 / G6 (no Skia yet); G7 grow animation built (transform only), G1 drawdown draw-on not built (same defect as P6).
+
+### Blocked
+
+- Phone checks (period menu over content on Android, G7 bars ≥ 45 fps, TalkBack tab-list order): no phone in the chain (DEVICE_TEST).
+
+### Defects open
+
+- G7 / "Effet de change" in points, not amounts: needs per-row `contribution_ref` / `currency_effect_ref` from the batch (`pipeline.py` attribution + `core.performance_between`) — B10 candidate.
+- `get_risk.exposures` mix wealth (accounts, real estate) with risk scope; concentration shares are of listed investments only. Copy says so; a risk-scope exposure axis would need the batch.
+- C12 period bar exists now; Home (B1) / Spending selectors not migrated to it.
+- Carried: G1 draw-on / morph, 1Y `get_asset` ≈ 23 KB, offline-created holdings without row, no delete for property / debt, FlashList web `collapsable` warning, `core.pick_category` unused.
+
+### Next: B8.5 — Alerts centre (S6) + "C'est vous ?" (same branch, plan unchanged)
+
+Start: `cd app && npm ci`; read `design/screens/s6-alerts.md`, blocks B4, B13, B14, B15, `design/screens/n-notifications.md` (kinds), API.md §2.9 (`list_alerts`, `get_alert`, `answer_alert` + outbox replay §2.11). The tab is `app/src/app/(tabs)/` (check which tab hosts S6; Home shows alert cards since B6). Reuse `FigureHelp` (B12 + method) for the score "?" and `StatTile` / `HoldingRow` patterns; B15 "Pourquoi ?" is also opened from A3 (`app/src/app/tx/`).
+
+---
+
+## B8.5 — Alerts centre (S6) + "C'est vous ?" (B13 / B14 / B15) · 2026-12-01 · branch `build/b8-wealth-alerts-push`
+
+Started by the chain prompt (session B8.5). Supabase Management API **200**: one migration applied to `goldenpiece-dev` only.
+
+### Done
+
+| Step | Where | State |
+|---|---|---|
+| 1. **Server**: migration `20261207000100_alerts_centre` — `ref.banks.phone` (null for the fictitious banks); `api.get_alert` + `tx.account` / `op_type`, `bank{id, name, phone}`, `answered{answer, at, device_id}` (device from the `alert.answer` audit row); `apply_mutations` routes **`answer_alert`** `{alert_id, answer, device_id}` (B13 answers queued offline; idempotent on the outbox client_id). pgTAP `alerts_centre` **16/16** (extras, routed answer, replay → duplicate, answering device, open list shrinks, second answer → already answered, unknown alert → `alert.not_found`, bank band keeps `escalated`, other user refused); `scoring` 53, `app_sync` 30, `real_estate` 20, `rls_core` 75, `schema_guard` 11, `api_skeleton` 22 still green on dev | `supabase/migrations/`, `supabase/tests/alerts_centre.test.sql`, API.md §2.9 / §2.11 | done |
+| 2. **Logic** `lib/alerts.ts`: C15 band (legit decision and "Oui, c'est moi" → Normal), L1 order (> 70, 40-70, budget / concentration; newest first; one highlight), where an alert opens (B13 / B14 / budgets / Risque), B4 action line and compact outcome, X §1 reason phrases (long / short, `.mild` under ×2, UNUSUAL_COMBINATION short form), budget / concentration lines (N budget80/100 titles, C8 concentration copy), B13 ≤ 3 reasons + icons, B15 rows (≤ 3 by weight, `amount_large` bump counted, weight words), device lines, G8 position, C22 steps, history month groups; FR/EN copy for S6 / B4 / B13 / B14 / B15 / G8 / X reasons + features | `app/src/lib/alerts.ts`, `app/src/i18n/index.ts` | done |
+| 3. **S6 L1** `/alerts` (large title, B5 learning card on top while learning, B4 full cards 12 apart with C15 badge or C14 Budget / Concentration tag, relative time, reason, C21 24 monogram + operation line + amount, action line, newest > 70 highlighted; C14 "En attente" for a queued answer; live arrivals enter 320 ms, never on first paint; C19 **shield illustration** empty state + centred "Historique des alertes"; offline banner, skeletons, failed) and **history** `/alerts/history` (month headings, B4 compact rows in C7 list cards, last 12 months, next page near the end) | `app/src/screens/alerts/AlertsScreen.tsx`, `AlertPieces.tsx`, `app/src/app/alerts/` | done |
+| 4. **B13** `/alert/<id>` (opens without unlock; badge, title, calm line, operation card C21 40 / amountLarge / Date / Compte, "Pourquoi cette question ?" ≤ 3 reasons, "Voir le détail du score", pinned hint + Oui / Non). Oui / Non → **sensitive-action gate** (system prompt; PIN sheet with C3 dots + C4 keypad when the plan confirms with the app PIN; demo / web pass) → outbox `answer_alert` ≤ 1 s → Oui: toast "Merci, c'est noté" + back; Non: **B14 replaces B13**; offline: toast "Réponse envoyée dès le retour du réseau". Answered on another device → C8 info "Vous avez déjà répondu « … » sur un autre appareil, à hh:mm." + Fermer; answered here / history → Fermer only | `app/src/screens/alerts/AlertDetail.tsx`, `app/src/app/alert/[id].tsx`, `app/src/state/gate.tsx` | done |
+| 5. **B14** (badge, title, calm line, B4-compact operation, **C22 timeline** done / current with looping halo / to come, legit / blocked finals, C8 info advice `shield-alert`, "Pourquoi cette alerte ?", "Appeler ma banque" → dialer only with a bank phone, "Fermer" primary after legit or without phone; offline banner + "Mis à jour à …"; 30 s polling + Realtime) and **B15** sheet (intro by band, **G8** gauge with marker slide + zone fade, names stacked with swatches at 200 %, "Ce qui a compté" + Compte beaucoup / un peu, "Votre appareil" lines only when flagged, "Comment fonctionne le score ?" → B12 method sheet) from B13, B14 and **A3** | `AlertDetail.tsx`, `WhySheet.tsx`, `app/src/app/tx/[id].tsx`, `FigureHelp.tsx` (`Method` exported) | done |
+| 6. **Realtime**: the existing `core.alerts` channel (data.tsx) now also calls `alertsChanged()`: mounted L1, history and B13 / B14 reload. Home: header shield and strip open the single alert (B13 / B14 / budgets / Risque) or L1; header icon reads "{n} alertes en cours"; Placements accepts `section=risk` | `app/src/state/alerts.ts`, `data.tsx`, `(tabs)/home.tsx`, `(tabs)/placements.tsx`, `HomeScreen.tsx` | done |
+| 7. Gallery `gallery/alerts` (fictitious payees / bank) + screenshots `docs/screens/b8/b8.5-*.png` (41, quantised): L1 dark / light / EN / 200 % / hidden / offline / pending / learning / empty dark + light / loading / failed / lower; history dark / light / 200 % / empty; B13 dark / light / EN / 200 % (+ lower) / hidden + PIN hint / answered elsewhere / read-only / offline; B14 dark / light / EN / 200 % (+ lower) / phone / legit / fraud / offline; B15 from B13 / B14 / EN / 200 % / normal / method. `node app/scripts/b8-screens.mjs … b8.5` | `app/src/app/gallery/alerts.tsx`, `docs/screens/b8/` | done |
+
+Checks: `npx jest` **207 passed + 1 live skipped** (+14 `alerts.test.ts`: bands, L1 order + highlight + header entry, targets / action line / detail screen, outcomes, reason phrases + mild / short / combination, FR + EN keys exist, headline incl. budget / concentration, B13 top 3 + icons, B15 weight words (score share and fallback) + bump + device lines, G8, answered elsewhere + outbox args, B14 steps incl. decisions, history groups), `tsc`, `expo lint` clean.
+
+### Decisions [B8.5] (one line each, composed from validated pieces)
+
+- "Compte beaucoup" = reason weight ≥ 35 % of the alert **score** (weights are score points 0-100 from the scorer); without a score, ≥ 35 % of the summed weights.
+- `amount_large` bump shown as a reason row "Montant d'au moins la moitié de votre solde" (X §1 note), weighted by its bump value × 100.
+- "Oui, c'est moi" turns the badge to **Normal** (B4 §6 "badge cross-fades to its new band/status"), like a legit bank decision; history then reads "C'était vous · 18 nov." + Normal.
+- Fictitious banks have **no phone** (no number that could belong to someone): B14 shows its designed "no bank phone" state (Fermer primary, "Votre banque vous contactera."). A real bank fills `ref.banks.phone`.
+- B13 "Compte" line = account name (the app holds no account number to mask "•• 4821").
+- B13 / B14 operation date is absolute ("1 déc. 2026, 08:26") instead of "Aujourd'hui, 03:10" (no day-relative helper with time yet).
+- Budget / concentration card lines reuse validated copy: N `budget80` / `budget100` titles ("Courses : 80 % du budget") and the C8 concentration banner ("Fonds S&P 500 dépasse votre seuil de 25 %.").
+- History outcome for budget / concentration rows: "Terminée" / "En cours" (B4 §5 lists only the scored outcomes); FR/EN composed.
+- L1 and history are ScrollViews (≤ 20 open alerts; history paged 20 at a time) instead of FlashList; B10 can swap if the Tecno shows dropped frames.
+- B13 → B14 after "Non" is an instant replace (no cross-fade yet); score moved > 70 while B13 is open switches on the next reload (Realtime / 30 s).
+- PIN gate: own C9 sheet (C3 dots + C4 keypad, O18 failure rules via `checkPin`); the hint says "Votre code vous sera demandé." when the plan uses the PIN.
+- The 40/70 number is never shown (G8 "no number"; C15 allows it in detail, B13 / B15 do not show it).
+- New icons from the validated list: moon, user-plus, shuffle, repeat, key-round, users, phone, shield, chart-no-axes-column-increasing, map-pin.
+
+### Blocked
+
+- Phone checks (system biometric prompt on answer, dialer, TalkBack order and polite live arrivals, halo frame budget): no phone in the chain (DEVICE_TEST).
+
+### Defects open
+
+- L5 (B5 finished state "Les alertes d'anomalies sont actives", shown once) not built; header shield icon only on Home (other tabs' headers have none yet); header icon "pop" on a live arrival not built.
+- Answers given in the web preview without SQLite are sent directly (no outbox): offline there is not queued (preview only).
+- Carried: G7 points not amounts, `get_risk.exposures` scope, C12 not on Home / Spending, G1 draw-on / morph, 1Y `get_asset` ≈ 23 KB, offline-created holdings without row, no delete for property / debt, FlashList web `collapsable` warning, `core.pick_category` unused.
+
+### Next: B8.6 — Push (FCM v1) (same branch, plan unchanged)
+
+Start: `cd app && npm ci`; read `design/screens/n-notifications.md` (types, channels, actions, copy incl. `budget80` / `budget100`, hidden amounts), API.md §2.10 `register_push_token`, §3 `notify` (Edge function stub → Expo push), BUILD_PLAN B8 "event → push ≤ 5 s p95 over 50 injected events" (`ops.push_log`). Push taps open `/alert/<id>` (B13 / B14 decide themselves) or `/alerts`; `openAlert()` in `app/src/screens/alerts/nav.ts`. Answer actions from the notification must go through the same gate + outbox (`useAnswer` in `app/src/state/alerts.ts`). Needs Franco: FCM V1 service-account key uploaded to expo.dev (ask once in French if missing, mark blocked).
+
+---
+
+## B8.6 — Push (FCM v1 through Expo) · 2026-12-01 · branch `build/b8-wealth-alerts-push`
+
+Started by the chain prompt (session B8.6); paused by Franco at 07:08 UTC and resumed at 10:50 UTC. Supabase Management API **200**: one migration applied to `goldenpiece-dev` only.
+
+### Done
+
+| Step | Where | State |
+|---|---|---|
+| 1. **Server**: migration `20261208000100_push` — `api.register_push_token(p_device_id, p_token, p_enabled)` (own, non-revoked device; token format check; one device per token; permission off keeps the token with push off); `type = cancel` data message when a 40-70 alert leaves `awaiting_user` without escalation ("Oui, c'est moi", closed) → notification dismissed on every device; `api.notify_drop_tokens` (Expo `DeviceNotRegistered`); `ops.push_latency(p_since)` measured from `push_log.created_at` (fixes the B5 defect "latency counts the user's delay"). pgTAP `push` **16/16** on dev; `alerts_centre` 16, `scoring` 53, `budgets` 36, `app_sync` 30, `rls_core` 75 still green | `supabase/migrations/`, `supabase/tests/push.test.sql` | done |
+| 2. **Edge `notify`**: stub replaced by the Expo push service (data-only messages, high priority for security and cancels, TTL 30 min security / 1 day others, optional `EXPO_ACCESS_TOKEN`); statuses `sent` / `failed` / `no_token` / `skipped_demo` (demo: no push, design N §6); dead tokens dropped. Deno tests +2 (send / outcome / dead tokens / demo / HTTP errors / timeout). Deployed by `deploy-dev` | `supabase/functions/notify/handler.ts` | done |
+| 3. **App, pure part** `lib/push.ts`: renders all N types from the `N.*` copy keys FR/EN (confirm, reminder, alerted, legit, fraud, **budget80 / budget100** with category name, last day, month, amounts only when the server sent them, conc, learning silent); notification id = alert id (reminder / alerted / decision replace it); taps and actions → targets (Oui / Non → B13 with the answer pre-selected; "Appeler ma banque" → B14 + dialer when the bank has a phone; budgets → Budgets section; conc → Risque; learning → Home); parses Expo `dataString` / `body` wrappers; §3 length checks | `app/src/lib/push.ts`, `app/src/i18n/index.ts` | done |
+| 4. **App, native part** `state/push.ts`: channels `security` (HIGH) / `budgets` / `markets` (DEFAULT, lock screen PRIVATE, accent `#FF7A2F`), action categories, background task (headless data message → local notification in the saved app language; cancel → dismiss), foreground handler, token registration after `register_device` (refreshed at each start and on rotation), **permission in context** (S1 O12: first alert on Home or L1, first budget created; never at launch; asked once). `expo-notifications` plugin in `app.json` (small icon `assets/notification-icon.png`, colour, default channel `security`) | `app/src/state/push.ts`, `app/src/app/_layout.tsx`, `(tabs)/home.tsx`, `alerts/index.tsx`, `budget/[id].tsx`, `app/app.json` | done |
+| 5. **B13 from the notification**: `/alert/<id>?answer=me|not_me` highlights that button, dims the other, and starts the one confirm step (the sensitive-action gate) once the alert is loaded and still unanswered; nothing is sent from the notification itself. `?call=1` dials when the bank has a phone. Gallery `?pre=` + screenshots `docs/screens/b8/b8.6-*.png` (5, quantised): pre-selected Oui dark / light, Non dark / EN / 200 % | `app/src/app/alert/[id].tsx`, `AlertDetail.tsx`, `gallery/alerts.tsx`, `app/scripts/b8-screens.mjs` | done |
+| 6. **Latency** (BUILD_PLAN B8 "event → push ≤ 5 s p95 over 50 injected events"): `scripts/push_latency.py` — throwaway non-demo account with one well-formed unknown Expo token, 50 alert inserts (one transaction each) → trigger → pg_net → Edge `notify` → Expo → `notify_done`; everything deleted afterwards | `scripts/push_latency.py` | **passed** |
+
+Checks: `npx jest` **221 passed + 1 live skipped** (+14 `push.test.ts`), `tsc`, `expo lint`, `deno fmt / lint / check / test` clean; CI `ci`, `deploy-dev`, `android` green on b574d56.
+
+### Measured (2026-12-01, dev)
+
+- Event → Expo answered, 50 events: run 1 p50 **995 ms**, p95 **2 826 ms**, max 4 497 ms; run 2 p50 **984 ms**, p95 **1 770 ms**, max 2 146 ms (≤ 5 s ✔). Run 2: 48 reached Expo (answer `DeviceNotRegistered`, as expected for a fake token), 2 `no_token` (the token had just been dropped by the previous event — a test artefact).
+- Not measured: Expo → phone delivery (no phone, no real token).
+
+### Decisions [B8.6] (one line each)
+
+- Data-only push, text built on the phone (design N §1): nothing readable passes through Expo / Google.
+- `setAuthenticationRequired` (Android 12+) is not exposed by expo-notifications on Android: Oui / Non open the app, and the B13 sensitive-action gate is the unlock step (same rule as "nothing sent from the notification").
+- Lock screen: channels are `PRIVATE`; Android then shows its own "contents hidden" line instead of the design's custom public text (needs a native module; B10 if wanted).
+- Group key `gp` and the silent summary "{n} notifications" are not set (not exposed by expo-notifications); the key `N.group.summary` exists for later.
+- "Appeler ma banque" is 17 characters (limit 16 is for two actions sharing the width); kept, as it is always alone on its card.
+- A budget tap opens the Budgets section (same as S6), not a single category.
+- "Opération confirmée" (legit) has no amount variant.
+- Channel names follow the app language when the app starts; posted notifications are not rewritten (design N §6).
+
+### Blocked
+
+- **No EAS project id** in `app.json` (`extra.eas.projectId`): the app cannot mint an Expo push token until `eas init` (B8.8 with `EXPO_TOKEN`). Until then `registerToken` returns `no_project` and nothing is registered.
+- **FCM V1 key on expo.dev**: cannot be checked from a session (asked to Franco, below).
+- Phone checks (delivery, actions, unlock, TalkBack, HiOS card look): no phone in the chain (DEVICE_TEST).
+
+### Defects open
+
+- `push_latency.py`: the token is re-set before each event, but a late `notify_drop_tokens` from the previous event can clear it (2/50 `no_token`); harmless for the measurement.
+- Carried from B8.5: L5 finished state, header shield only on Home, web preview answers not queued offline; and the earlier carried list.
+
+### Next: B8.7 — Settings (S7) (same branch, plan unchanged)
+
+Start: `cd app && npm ci`; read `design/screens/s7-settings.md`, blocks B16 / B23, API.md §2.10. S7 "Notifications" rows: channel switches → `update_settings.notif_prefs`, "Montants visibles" → `hide_amounts_in_push`, Android-muted channel line ("Désactivé dans les réglages Android", open the settings) — channel state via `Notifications.getNotificationChannelAsync` (`state/push.ts`). B23 revoke must also clear the push token (server `account-revoke-device`).
+
+---
+
+## B8.7 — Settings (S7) + connected devices (B23) · 2026-12-01 · branch `build/b8-wealth-alerts-push`
+
+Started by the chain prompt (session B8.7). Supabase Management API **200**: one migration applied to `goldenpiece-dev` only.
+
+### Done
+
+| Step | Where | State |
+|---|---|---|
+| 1. **Server**: migration `20261209000100_settings_devices` — `core.devices.auth_session_id` (JWT `session_id`, set by `register_device` / `device_status`); `api.list_devices(p_current)`, `api.revoke_device(p_device_id, p_current)` (revoked, push token cleared, its auth session deleted, `device_revoked` event), `api.revoke_other_devices(p_current)` ("Se déconnecter partout": other devices + every other auth session, `sign_out_all`, 10/h), `api.device_status(p_device_id)`; `bootstrap.profile` + `created_at`, `concentration_threshold_pct`. pgTAP `settings_devices` **15/15** on dev; `app_sync` 30, `push` 16, `rls_core` 75, `schema_guard` 11, `api_skeleton` 22 still green | `supabase/migrations/`, `supabase/tests/settings_devices.test.sql`, API.md §2.10 | done |
+| 2. **S7 screen** (B16): profile card (C21 monogram from the e-mail, "Compte créé le …"; demo: persona + "Démo" tag + "Créer mon compte"), groups Général (Langue / Devise / Thème sheets, Économie de données) · Sécurité (Déverrouillage within what the phone offers, Verrouillage auto 1 / 5 / 15 min, Code de l'app, Appareils connectés count) · Notifications (Sécurité / Budgets / Marchés switches → `notif_prefs`; Android-muted channel → "Désactivé dans les réglages Android" + opens the channel settings; **Montants visibles** → §3 sheet → gate → `hide_amounts_in_push=false`) · Mes données (rules, budgets, threshold sheet shared with P8, questionnaire n/4, alert history, Accords sheet with AI / crash switches → `record_consents`) · Aide (tour, install, À propos sheet) · Compte (sign out everywhere → gate → C10 → `revoke_other_devices`; export / delete → gate → "Bientôt", see Next) or Démo (reset → C10 → Edge `account-demo-reset`, local transactions re-synced; leave). Title moves into the bar on scroll. Writes through the outbox (`update_settings {settings}`), local overrides until the next bootstrap | `app/src/screens/settings/SettingsScreen.tsx`, `app/src/state/settings.ts`, `app/src/app/settings/index.tsx`, `app/src/lib/settings.ts` | done |
+| 3. **B23 devices**: sub-page, 64 dp rows (model + "Cet appareil" tag / "Actif maintenant · Dakar", "Actif hier, 21:40", "Actif le 12 nov."), C9 sheet with 3 key-values + destructive confirm ("Me déconnecter ici" on this phone), gate → revoke → fade 220 + collapse 220 → toast; failure / offline toasts; alone footnote. A revoked phone learns it at start / return to foreground (`device_status`) → sign-in again (`relogin('revoked')`) | `app/src/screens/settings/DevicesScreen.tsx`, `app/src/app/settings/devices.tsx`, `app/src/state/app.tsx` | done |
+| 4. Wiring: Home profile circle → `/settings` (was `/soon`); Thème choice persisted (`AppState.theme`, root layout follows it); unlock change re-registers the device (server `unlock_method`); P8 threshold sheet extracted (`ThresholdSheet`), `ListCard.insetLeft` (B16 hairline 48 dp); 12 Lucide glyphs added | `app/src/app/_layout.tsx`, `app/src/lib/flow.ts`, `app/src/screens/placements/Risk.tsx`, `app/src/ui/` | done |
+| 5. Gallery `gallery/settings` + screenshots `docs/screens/b8/b8.7-*.png` (24, quantised): S7 dark / light / EN / 200 % (+ lower) / demo / lower / bottom / muted channel / demo bottom; sheets theme / unlock / amounts / threshold / consents; dialogs sign-out-all / demo reset; B23 dark / light / EN 200 % / alone / sheet / self sheet / failed. `node app/scripts/b8-screens.mjs … b8.7` | `app/src/app/gallery/settings.tsx`, `docs/screens/b8/` | done |
+
+Checks: `npx jest` **229 passed + 1 live skipped** (+8 `settings.test.ts`), `tsc`, `expo lint` clean.
+
+### Decisions [B8.7] (one line each, composed from validated pieces)
+
+- Remote sign-out is an RPC (`revoke_device`), not the Edge `account-revoke-device` of API.md: the database can end the auth session itself (`auth.sessions`), no service key needed.
+- `approx_city` is always null (no IP geolocation in the prototype); the row omits it, the sheet shows "Inconnu".
+- "Code de l'app" (change / create PIN) and "Installer l'app" (O16) open "Bientôt" for now (B8.8).
+- Switching the unlock to "Code de l'app" needs an existing app code (toast otherwise); a weak-face unlock keeps the plan's sensitive secret.
+- Currency change refreshes Home at once (server converts); language change saves both on the phone and the profile.
+- "Se déconnecter" (this phone) is a text button under the Compte group, with a C10 confirm (B16 lists only "partout"; this phone needed a way out).
+- Accords: service consent is shown without a switch (withdrawing it = deleting the account).
+- Migration edited after its first apply (bootstrap + `concentration_threshold_pct`): the function was re-applied on dev by query; the recorded statements of `20261209000100` are the earlier text (CI `db push` skips it; dev matches the file).
+
+### Blocked
+
+- Same as B8.6 (EAS project id, FCM V1 key, phone checks).
+
+### Defects open
+
+- Carried from B8.6 / B8.5 and earlier.
+
+### Plan refined (B8.7 was cut, per "Session sizing")
+
+| Part | Steps |
+|---|---|
+| **B8.8 Account data + PIN** | 1. Edge `account-export` (JSON of the user's rows, signed Storage URL 24 h, `export` event) + S7 "Exporter" → C10 → toast "Export prêt" + share. 2. Edge `account-delete` (typed "SUPPRIMER" page, destructive C1; deletes auth user → cascade) + S7 wiring. 3. "Code de l'app" change / create from S7 (C3 + C4, current code first). 4. Deno tests + pgTAP where SQL changes. |
+| **B8.9 Card OCR + close** | was B8.8: card OCR + bench, APK per ABI ≤ 30 MB (EAS if `EXPO_TOKEN`), B8 summary, PR ready, create **B10.1**. |
+
+### Next: B8.8 — Account data + PIN (same branch)
+
+Start: `cd app && npm ci`; read `design/blocks/b16-settings-list.md` §3, API.md §2.10 (`account-export`, `account-delete`), DATA_MODEL §5 (exports, deletion), the existing Edge pattern `supabase/functions/account-demo-reset/` (+ `_shared/deps.ts`), deploy via the `deploy-dev` workflow. S7 hooks: `onExport` / `onDelete` / `onPin` in `app/src/app/settings/index.tsx` (now `/soon`).
+
+---
+
+## B8.8 — Account data (export, deletion) + app code · 2026-12-01 · branch `build/b8-wealth-alerts-push`
+
+Started by the chain prompt (session B8.8); paused by Franco mid-part (work-in-progress commit pushed) and resumed the same day. Supabase Management API **200**: one migration applied to `goldenpiece-dev` only.
+
+### Done
+
+| Step | Where | State |
+|---|---|---|
+| 1. **Server**: migration `20261210000100_account_data` — `api.export_data(p_user_id)` (service role: one JSON `goldenpiece-export` v1 with the user's own rows — profile, consents, questionnaire, bank links without options, accounts, transactions + MoMo, cards, categories, rules, budgets, trades, corporate actions, real estate + valuations, debts, alerts, known payees, security events, devices without push token / session id; event `export`; audit; 3/h; demo → `export.demo`), `api.export_expired(p_hours)`, `api.account_delete(p_user_id)` (audit `account.delete`, delete the auth user → every row cascades; returns the export files; 5/h), private bucket `exports` (JSON, 20 MB), hourly `gp-export-sweep` → `ops.export_sweep()` → Edge `{sweep}`. pgTAP `account_data` **16/16** on dev; `settings_devices` 15, `rls_core` 75, `schema_guard` 11, `api_skeleton` 22 still green | `supabase/migrations/`, `supabase/tests/account_data.test.sql` | done |
+| 2. **Edge** `account-export` (upload `exports/<uid>/goldenpiece-<ts>-<rand>.json`, signed URL 24 h → `{url, expires_at, bytes}`; `{sweep: true}` + cron secret removes files > 24 h) and `account-delete` (`{confirm: 'SUPPRIMER' | 'DELETE'}` else 400 `delete.confirm`; storage failure after deletion still answers `deleted`, files left to the sweep); `_shared/storage.ts`. Deno tests +5 (49 total), fmt / lint / check clean. Deployed by `deploy-dev` (green on 0e69363) | `supabase/functions/account-export/`, `account-delete/`, `_shared/storage.ts`, `config.toml` | done |
+| 3. **Live check on dev** (throwaway e-mail account created by SQL, password sign-in): export **1.81 s**, 1.3 KB, signed link downloads the JSON (right e-mail, own debt); wrong word → 400; delete **1.21 s** → auth user, debts, export file gone, audit row kept | scratch script (not committed) | done |
+| 4. **App**: S7 "Exporter mes données" → gate → C10 → Edge → C11 "Export prêt" with **Partager** (system share sheet, signed link); 429 → "Trop de demandes…". "Supprimer mon compte" → gate → C10 **typed delete** (field "Tapez SUPPRIMER pour confirmer", C1 destructive confirm disabled until the word, case-insensitive; EN "DELETE"; busy state) → Edge → toast "Compte supprimé" → this phone signed out (`reset`). "Code de l'app" → gate → new page `/settings/pin` (C3 + C4: new code, confirm, trivial codes refused; `setPin(pin, keepStep)`) → toast. Copy keys FR / EN (design copy C10 `delete.*`) | `app/src/ui/Dialog.tsx`, `screens/settings/SettingsScreen.tsx`, `state/settings.ts`, `state/app.tsx`, `app/settings/index.tsx`, `app/settings/pin.tsx`, `lib/settings.ts`, `i18n/index.ts` | done |
+| 5. Screenshots `docs/screens/b8/b8.8-*.png` (4, quantised): export dialog dark, delete dialog light (empty, disabled), typed dark, EN 200 %. `node app/scripts/b8-screens.mjs … b8.8` | `app/src/app/gallery/settings.tsx`, `app/scripts/b8-screens.mjs` | done |
+
+Checks: `npx jest` **231 passed + 1 live skipped** (+2 typed-delete), `tsc`, `expo lint` clean; API.md §2.10 rows updated.
+
+### Decisions [B8.8] (one line each, composed from validated pieces)
+
+- Deletion is the C10 **typed-delete dialog** (components/feedback.md §2, copy `delete.*`), not a separate page (B16 §3 says "page"; the component spec and copy are the detailed ones).
+- The typed field in a dialog uses the Input `onSheet` fill (surface3 dark): on the dialog's surface2 the default dark field was invisible.
+- "Code de l'app": the current code is asked by the S7 sensitive-action gate before the page (app PIN, or the phone unlock when that is the plan), not again on the page.
+- Export share = the signed link through the system share sheet (no file download into app storage; no new native module).
+- Demo accounts have no export (server refuses; S7 demo shows the Démo group instead).
+- Deletion and export go through Edge functions (service role) as in API.md; the database does the work (`delete from auth.users`), like `demo_cleanup`.
+
+### Blocked
+
+- Same as B8.6 (EAS project id, FCM V1 key, phone checks).
+
+### Defects open
+
+- After deletion, the old signed export link was still served once in the live check (object row gone; likely the Storage CDN cache). It expires within 24 h anyway; B10: shorter link (e.g. 1 h) or check the cache headers.
+- Carried from B8.7 / B8.6 / B8.5 and earlier.
+
+### Next: B8.9 — Card OCR + close (same branch, plan unchanged)
+
+Start: `cd app && npm ci`; card OCR + bench, APK per ABI ≤ 30 MB (EAS if `EXPO_TOKEN`; `eas init` for `extra.eas.projectId`, B8.6 blocked item), B8 summary in CHAIN_LOG, PR ready, then create **B10.1** on a new branch `build/b10-hardening-release` from this one.
+
+---
+
+## B8.9 — Card OCR (O13a-f) + parser + bench · 2026-12-01 · branch `build/b8-wealth-alerts-push`
+
+Started by the chain prompt (session B8.9). Supabase Management API **200**: one migration applied to `goldenpiece-dev` only.
+
+### Done
+
+| Step | Where | State |
+|---|---|---|
+| 1. **Parser** (ARCHITECTURE §6.3, pure): look-alike letters mapped only in digit context (context spreads along a run of groups: "4lll llll …"), layouts 4-4-4-4 / 4-4-4-4-3 / 4-6-5 / 13-19 contiguous, per line then the whole frame joined, Luhn, payment MII 2-6 only (0/1/7-9 = account numbers, serials), brand from IIN + brand length, 3-of-5 `StableReader`, mask `4111 11•• •••• 1111`, manual format / check, `summarise` → bin6 / last4 / brand, `scrubPan` (Sentry `beforeSend` now drops any 13-19 digit run). Jest **90** (81 synthetic OCR outputs: 66 positives, 15 negatives → 100 %, no false PAN) | `app/src/lib/cardscan.ts`, `app/__tests__/cardscan.test.ts`, `app/src/lib/crash.ts` | done |
+| 2. **Server**: migration `20261211000100_card_scan` — `api.save_card(bin6, last4, brand, source)` (upsert, bank + brand from `ref.card_bins`, banks of the profile country, 20/h) and `api.set_card_bank(bank_id)` (own country or `bank_demo`). pgTAP `card_scan` **14/14** on dev; `schema_guard` 11, `api_skeleton` 22, `rls_core` 75, `account_data` 16 still green | `supabase/migrations/`, `supabase/tests/card_scan.test.sql` | done |
+| 3. **App flow** (entry: S7 › Mes données › "Carte bancaire", value "•• 1111" / "Ajouter"): O13a B19 explanation → O13b B19 camera rationale (OS prompt only here; denied → O13e with "Réglages" when never-ask) → O13c viewfinder (dark, ID-1 frame with brand corners, green when read, "Numéro lu" masked + Confirmer / Corriger, "Saisir à la main" always visible, primary after 20 s) → `save_card` → O13d (bank-card face + M13 sheen) or O13f (B21 card variant, "Autre banque" → demo bank) → O13d. O13e C2 card number (spaced like the card, Luhn on submit). Full PAN held in one module variable, cleared on confirm / leave; screenshots blocked on scan / manual / bench | `app/src/app/card/*`, `app/src/screens/card/CardViews.tsx`, `app/src/state/card.ts`, `app/src/state/cardScan.ts`, `app/src/lib/platform/ocr.ts`, S7 row, i18n FR / EN | done (web preview; **camera untested on a phone**) |
+| 4. **Bench** `/card/bench` (debug only): last 4 of the tested card typed (memory), light Jour / Intérieur / Faible, ✓ + time / ✗ misread / ✗ nothing in 20 s, per-condition count + median; nothing sent or stored. `docs/OCR_BENCH.md` holds the parser results and the device tables | `app/src/app/card/bench.tsx`, `docs/OCR_BENCH.md` | parser recorded; **device runs blocked** (APK + Franco) |
+| 5. Screenshots `docs/screens/b8/b8.9-*.png` (12, quantised): O13a dark, O13b light, O13c scan / timeout EN / found / found 200 %, O13e denied light / invalid, O13f dark, O13d dark / Amex light 200 %, bench. Fixed after review: masked number and card-face bank name truncated at 200 % (now fixed-size, like C4 digits). `node app/scripts/b8-screens.mjs … b8.9` | `app/src/app/gallery/card.tsx`, `app/scripts/b8-screens.mjs` | done |
+
+Checks: `npx jest` **321 passed + 1 live skipped**, `tsc`, `expo lint` clean; API.md rows `save_card` / `set_card_bank`, ARCHITECTURE §6.1 packages updated.
+
+### Decisions [B8.9] (one line each)
+
+- **expo-camera stills + `expo-text-extractor` (ML Kit v2 unbundled)** instead of Vision Camera frame processors: SDK-matched camera, ~0 MB OCR model in the APK (Play services), each still deleted in a `finally`; trade-off ≈ 2-3 frames/s (enough for 3-of-5). ARCHITECTURE §6.1 updated.
+- `@react-native-ml-kit/text-recognition` was rejected: it bundles 5 script models (Latin + CJK + Devanagari), several MB per ABI.
+- Entry point = S7 row "Carte bancaire" (design says "offered later from Home", no exact row drawn); B5 / Home offer left to B10 if wanted.
+- O13c composed (B24): dark full-screen viewfinder whatever the theme, ID-1 ratio frame, orange corners → green when stable; O13d card face uses `colour.bankCard` (dark in both themes) + M13 sheen.
+- O13f is the B21 card variant (banks only, one card, no heading, "Autre banque" → `bank_demo`).
+- The bench compares only the last 4 digits typed by the tester (no digits shown); a correct Luhn read of the wrong card counts ✗.
+- Demo accounts may save a card too (it is the user's own row; demo reset keeps it, as before).
+
+### Blocked
+
+- OCR device bench (test mock-ups + Franco's cards) and the privacy proxy capture: need the APK on the Tecno (B8.10 build, then Franco).
+- Same as B8.6 (EAS project id, FCM V1 key, phone checks).
+
+### Defects open
+
+- Camera path (`/card/scan`, `/card/bench`) is untested on a device; Play services may download the OCR model on first use (first scan slower or failing until then → the 20 s manual offer covers it).
+- Carried from B8.8 and earlier.
+
+### Plan refined (B8.9 was cut, per "Session sizing")
+
+| Part | Steps |
+|---|---|
+| **B8.10 APK + close** | 1. `eas init` → `extra.eas.projectId` (needs `EXPO_TOKEN`; else mark blocked). 2. APK per ABI (EAS `preview` profile or local `expo prebuild` + Gradle split ABIs if the toolchain allows), sizes ≤ 30 MB recorded in `docs/MEASUREMENTS.md`. 3. CHAIN_LOG **B8 summary**, PR ready for review, create **B10.1** on new branch `build/b10-hardening-release`. |
+
+### Next: B8.10 — APK + close (same branch)
+
+Start: `cd app && npm ci`; check `EXPO_TOKEN` (GitHub secret; CI workflow or `eas whoami` here), `eas.json` (create a `preview` profile: APK, `android.buildType: apk`), ABI split for "APK per ABI ≤ 30 MB". New native deps since B8.6: expo-camera, expo-text-extractor, expo-file-system, expo-screen-capture. Then the B8 summary, mark the B8 PR ready, create **B10.1**.
+
+---
+
+## B8.10 — APK per ABI + EAS project + B8 close · 2026-12-01 · branch `build/b8-wealth-alerts-push`
+
+Started by the chain prompt (session B8.10). No Supabase change.
+
+### Done
+
+| Step | Where | State |
+|---|---|---|
+| 1. **EAS project**: workflow `eas-init` (push on `build/**` when it or `app/app.json` changes) runs `eas-cli@27.11.0 init --non-interactive --force` with the `EXPO_TOKEN` secret → created **`@kissou/goldenpiece`**; id `0a649917-07f7-4575-87f0-bf73b224199f` and `owner: kissou` committed in `app/app.json` (public values). Clears the B8.6 "no EAS project id" block: the app can now ask Expo for a push token | `.github/workflows/eas-init.yml`, `app/app.json` | done |
+| 2. **FCM config hook**: `app/app.config.js` sets `android.googleServicesFile` only when CI provides one; the `android` job writes it from the GitHub secret **`GOOGLE_SERVICES_JSON`** if set (never committed; `.gitignore` already lists it). Without it the APK builds as before and the push token request fails softly | `app/app.config.js`, `.github/workflows/android.yml` | done (secret missing → blocked below) |
+| 3. **APK per ABI**: `android` job is a matrix arm64-v8a / armeabi-v7a, one artifact each (`goldenpiece-apk-arm64`, `-armv7`), size written in the job summary, **fails above 30 MB**, prints the largest entries. First run 49.0 / 37.9 MB (native libs stored uncompressed) → `expo-build-properties` `android.useLegacyPackaging: true` → **26.3 MB arm64 / 24.3 MB armv7** ✔ | `.github/workflows/android.yml`, `app/app.json`, `app/package.json`, `docs/MEASUREMENTS.md` | done |
+
+Checks: `npx jest` 321 passed + 1 live skipped, `expo lint` clean, `ci` / `eas-init` / `android` green on 584721a.
+
+### Measured (2026-12-01, CI)
+
+- APK arm64-v8a **27 573 076 B (26.3 MB)**, armeabi-v7a **25 441 660 B (24.3 MB)** (≤ 30 MB ✔). Breakdown in `docs/MEASUREMENTS.md` (new file; B10 completes it).
+
+### Decisions [B8.10] (one line each)
+
+- APKs come from the existing GitHub `android` workflow (prebuild + Gradle), not EAS Build: no EAS build quota used, same pipeline B10 extends; EAS is used only for the project id (push tokens) and later OTA.
+- Size fix = compressed native libraries (`useLegacyPackaging`): smaller download, slightly larger installed size and the libs are extracted at install (no measurable start cost expected; B10 checks cold start on the Tecno).
+- R8 minify / resource shrinking **not** enabled: it can break reflection-based modules and no phone is in the chain to check; listed as B10 headroom.
+- `eas-init` stays in the repo: once the id is in `app.json` it only re-checks the link.
+
+### Blocked
+
+- **Push on a real phone** needs Franco: (1) GitHub secret `GOOGLE_SERVICES_JSON` = content of his `google-services.json` (Firebase app `com.goldenpiece.app`); (2) FCM V1 service-account key uploaded on expo.dev → project `@kissou/goldenpiece` → Credentials → Android → FCM V1. Asked in French at the end of this part.
+- OCR device bench, phone checks of B8.2-B8.9: need the APK on the Tecno (DEVICE_TEST); the APK is now an artifact of each `android` run.
+
+### Defects open
+
+- `expo-camera` pulls ML Kit barcode (`libbarhopper_v3` + models ≈ 3 MB) although `barcodeScannerEnabled: false`; B10 may exclude it in Gradle if size headroom is needed.
+- JS bundle 5.9 MB compressed: B10 performance pass (unused imports, gallery / bench routes in release).
+- Carried from B8.9 and earlier.
+
+---
+
+## B8 summary — Wealth, risk, performance, alerts, push, card OCR · 2026-11-30 → 2026-12-01
+
+Parts B8.1-B8.10 on branch `build/b8-wealth-alerts-push`, PR #14 (marked ready by B8.10).
+
+| BUILD_PLAN "Done" | Result |
+|---|---|
+| event → push sent ≤ 5 s p95 over 50 injected events | ✔ p95 1.8-2.8 s (B8.6, dev, event → Expo answered); Expo → phone not measured (no phone) |
+| OCR bench results recorded | Parser ✔ 81 synthetic OCR outputs, 100 %, no false PAN (B8.9, `docs/OCR_BENCH.md`); device bench **blocked** (Tecno + Franco's cards) |
+| APK per ABI ≤ 30 MB | ✔ 26.3 MB arm64 / 24.3 MB armv7 (B8.10) |
+
+Built: Portefeuille P1 (hero, G4 donut, B10 groups), P6 asset detail (G1 / G6 candles) + P3 add trade, P4 real estate + P5 debts, P8 Risque + P9 Performance (custom period), S6 alerts centre + B13 / B14 / B15, push (data-only, channels, actions, latency), S7 Settings + B23 devices, export / delete account + app code, card OCR O13a-f + bench, APK per ABI + EAS project. Migrations applied to `goldenpiece-dev` only, each with pgTAP.
+
+Open for B10 / Franco: phone checks listed in each part (DEVICE_TEST), push secrets above, OCR device bench, carried defects of B8.1-B8.10.
+
+### Next: B10.1 — new branch `build/b10-hardening-release` from `build/b8-wealth-alerts-push`
+
+B10.1 writes "Plan by block and step — B10" (BUILD_PLAN B10 scope: performance pass on the Tecno, TalkBack + Accessibility Scanner, Maestro flows, legal texts FR/EN, APK pipeline + Firebase App Distribution, OTA channel, UptimeRobot, promote to demo, demo personas reset, client test script) then builds its first part. Start: `cd app && npm ci`; read BUILD_PLAN §2 B10, `docs/MEASUREMENTS.md`, `docs/DEVICE_TEST.md`, the open defects of B6-B8 in this file; the `android` workflow already produces both APKs (B10 adds the upload keystore, AAB, App Distribution). Open a draft PR for B10.
+
+---
+
+## Plan by block and step — B10 (Hardening and release)
+
+Branch `build/b10-hardening-release` (from `build/b8-wealth-alerts-push`), one draft PR to `main`. Scope = BUILD_PLAN §2 B10. Items that need the Tecno are written as phone scripts in `docs/DEVICE_TEST.md` and measured by Franco; the chain measures what CI / web / dev can measure.
+
+| Part | Steps |
+|---|---|
+| **B10.1 Release pipeline** | 1. This plan + draft PR. 2. `apk.yml`: signed release (upload keystore from secrets) — APK per ABI ≤ 30 MB + AAB, monotonic `versionCode`, GitHub Release on `v*` tags, Firebase App Distribution to group `clients`. 3. Upload keystore created, offline copy for Franco, secrets asked. |
+| **B10.2 OTA + monitoring** | 1. `expo-updates` (runtime version = app version, channel `demo` / `dev`), `ota.yml` (`eas update`, manual), update check on start; min-version blocking screen re-checked. 2. UptimeRobot: `health` monitors (dev, demo, dashboard) — by API if Franco gives a key, else steps in SETUP. 3. Fix the nightly batch HTTP 500 (`load_users` id list, B6 defect) + `market_report(3)` re-check. |
+| **B10.3 Performance pass** | 1. JS bundle: gallery / bench / dev routes out of release, unused imports; bundle size before/after. 2. Drop ML Kit barcode (≈ 3 MB) in Gradle; APK sizes. 3. Payloads: 1Y `get_asset` ≈ 23 KB → weekly points; export link 15 min → shorter / no-cache. 4. `MEASUREMENTS.md`: all TECH_ANALYSIS §6 rows (measured / to measure on the Tecno with the DEVICE_TEST line). |
+| **B10.4 Accessibility pass** | 1. Static audit: every Pressable has role + label, touch targets ≥ 48 dp, images labelled / hidden (jest test over the screens). 2. 200 % font + contrast spot checks on web renders; fixes. 3. TalkBack + Accessibility Scanner script in DEVICE_TEST. |
+| **B10.5 Maestro flows** | 1. `app/.maestro/` flows: tour, demo start → Home, link account, answer an alert, settings lock. 2. `e2e.yml` (manual): emulator (KVM) + release APK + Maestro; first run recorded. |
+| **B10.6 Legal FR/EN** | 1. Final CGU, privacy policy, legal notice, data attributions (G13) FR/EN, `legal_texts` version `1.0` (migration + pgTAP), re-consent flow if the version changed. 2. "Installer hors Play Store" page text. |
+| **B10.7 Promote to demo** | 1. `promote-demo.yml` (manual, GitHub Environment `demo` with approval): migrations + functions → `goldenpiece-demo`. 2. Dashboard production build (`_headers` for demo). 3. Demo personas reset (`account-demo-reset`) + cleanup check. Needs the `goldenpiece-demo` project + a token scoped to it (Franco) — else blocked, release stays on dev. |
+| **B10.8 Release + final report** | 1. Client test script "parcours de démo" (FR) in `docs/`. 2. Tag `v1.0.0-rc1` → release run → invite e-mail. 3. Final report in CHAIN_LOG, PR ready, message Franco in French (RC to install on the Tecno, test script). End of the chain. |
+
+---
+
+## B10.1 — Release pipeline (signed APK / AAB, App Distribution) · 2026-12-01 · branch `build/b10-hardening-release`
+
+Started by the chain prompt (session B10.1). No Supabase change.
+
+### Done
+
+| Step | Where | State |
+|---|---|---|
+| 1. Plan by block and step — B10 (above); draft PR to `main` | `docs/CHAIN_LOG.md` | done |
+| 2. **Release workflow `apk`** (manual with testers groups + notes, `v*` tags, and push on `build/b10-**` when the workflow changes): matrix APK arm64 / APK armv7 / AAB; signing by AGP injected properties from secrets `ANDROID_UPLOAD_KEYSTORE_B64`, `…_KEYSTORE_PASSWORD`, `…_KEY_ALIAS`, `…_KEY_PASSWORD` (nothing written to the project); `apksigner` prints the signer in the summary; APK > 30 MB fails; `versionCode` = 1000 + run number, `version` from the tag (`app.config.js`, jest 3/3). Publish job: GitHub Release (pre-release, both APKs) on tags; Firebase App Distribution (`firebase-tools@15.36.0`, arm64 APK, group `clients`) when `FIREBASE_APP_ID` + `FIREBASE_SERVICE_ACCOUNT_JSON` are set. Without the keystore secrets: debug-signed, "NOT A RELEASE", nothing published | `.github/workflows/apk.yml`, `app/app.config.js`, `app/__tests__/appConfig.test.ts` | done (first run: see Measured) |
+| 3. **Upload keystore** created (PKCS12, RSA 4096, alias `goldenpiece-upload`, valid to 2054, cert SHA-256 `4E:30:1E:4F:…:3C:3F:A0`). Offline copy + the 4 secret values put in Franco's Google Drive, private folder "GOLDENPIECE — clé Android (privé)" (file "LISEZ-MOI — secrets GitHub (privé).txt"; the keystore is its base64 line). Never in the repo or the chat | Drive | done; GitHub secrets → Franco (blocked below) |
+
+### Measured (2026-12-01, CI)
+
+- `apk` run 46656237135 on e707c19: APK arm64 ✔, APK armv7 ✔, AAB ✔, publish ✔ (skipped: keystore secrets missing → debug-signed, "NOT A RELEASE" warning as designed). First push (b54ab15) did not start: `${{ 1000 + github.run_number }}` is not valid (no arithmetic in expressions) → computed in a step; `actionlint` clean.
+- Sizes are in the run summary (job logs are not readable from a session); the per-ABI ≤ 30 MB check passed in both APK jobs.
+
+### Decisions [B10.1] (one line each)
+
+- Release built by the GitHub Gradle pipeline (same as B6-B8 `android`), not EAS Build: no build quota; EAS stays for OTA (B10.2).
+- Sessions cannot write GitHub secrets (proxy refuses `actions/secrets`), so the keystore is generated by the session and Franco pastes 4 secrets; his Drive holds the offline copy the checklist asks for.
+- `versionCode` 1000 + run number: above every earlier test APK (versionCode 1), so the release installs over a test build after uninstalling the debug-signed one (different signature).
+- App Distribution sends the arm64 APK only (the Tecno is arm64); armv7 stays on the GitHub Release.
+- The `android` workflow (test APKs on every app push) is kept unchanged.
+
+### Blocked
+
+- **GitHub secrets for signing** (Franco): the 4 `ANDROID_UPLOAD_*` values from the Drive note. Until then `apk` runs build debug-signed and publish nothing.
+- **App Distribution** (Franco): secrets `FIREBASE_APP_ID` (Firebase → Project settings → Your apps → Android `com.goldenpiece.app` → App ID `1:…:android:…`) and `FIREBASE_SERVICE_ACCOUNT_JSON` (a service-account key with role "Firebase App Distribution Admin"; the FCM key may work if it has it), tester group `clients` with his e-mail (Firebase → App Distribution → Testers & Groups). Asked in French at the end of this part.
+
+### Defects open
+
+- Carried from B8 (see B8.10 / B8 summary): ML Kit barcode ≈ 3 MB, JS bundle 5.9 MB, 1Y `get_asset` ≈ 23 KB, export link cache, nightly batch HTTP 500 on many demo users, G1 draw-on / morph, G7 points, offline-created holdings without row, no delete for property / debt, L5, push secrets.
+
+### Next: B10.2 — OTA + monitoring (same branch, plan above)
+
+Start: `cd app && npm ci`; `npx expo install expo-updates`; `updates.url` = `https://u.expo.dev/0a649917-07f7-4575-87f0-bf73b224199f`, `runtimeVersion` policy `appVersion`, channel set at build time (`apk.yml` → `demo`, `android.yml` → `dev`) via `app.config.js`; `ota.yml` with `EXPO_TOKEN`. Then UptimeRobot (SETUP steps or API key from Franco) and the nightly batch fix (`batch/` `pipeline.load_users`).

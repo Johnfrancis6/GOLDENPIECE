@@ -70,12 +70,13 @@ type Ctx = {
   forgot: (email: string) => Promise<Fail | null>;
   /** O10: `later` = "Plus tard" (never below the device secret). Returns the next step. */
   chooseSecurity: (level: SecurityLevel, later: boolean) => Promise<Step>;
-  setPin: (pin: string) => Promise<void>;
+  /** O11 sets the PIN and moves onboarding on; S7 (`keepStep`) only replaces the PIN. */
+  setPin: (pin: string, keepStep?: boolean) => Promise<void>;
   checkPin: (pin: string) => PinVerdict;
   unlock: () => void;
   /** Lock-screen start: device lost its protection → event, wipe, re-login. */
   checkDeviceSecurity: () => Promise<boolean>;
-  relogin: (reason: 'pin' | 'device') => Promise<void>;
+  relogin: (reason: 'pin' | 'device' | 'revoked') => Promise<void>;
   /** Sign out and start again at O2 (demo exit, dev). */
   reset: () => Promise<void>;
   recordConsents: (ai: boolean, crash: boolean) => Promise<Fail | null>;
@@ -160,6 +161,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (st?.done && st.mode === 'account' && !st.deviceRegistered) void registerDevice();
   }, [st?.done, st?.mode, st?.deviceRegistered, registerDevice]);
+
 
   const warmup = useCallback(() => { api.fn('account-demo-start', { warmup: true }, 5000).catch(() => {}); }, [api]);
 
@@ -255,9 +257,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
     return next;
   }, [patch]);
 
-  const setPin = useCallback(async (pin: string) => {
+  const setPin = useCallback(async (pin: string, keepStep = false) => {
     const salt = randomHex(16);
-    await patch({ pin: { salt, hash: hashPin(pin, salt) }, pinState: { failures: 0, lockedUntil: 0 }, step: 'consents' });
+    await patch({ pin: { salt, hash: hashPin(pin, salt) }, pinState: { failures: 0, lockedUntil: 0 }, ...(keepStep ? {} : { step: 'consents' as const }) });
   }, [patch]);
 
   const checkPin = useCallback((pin: string) => {
@@ -269,7 +271,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     return v;
   }, [api, patch]);
 
-  const relogin = useCallback(async (reason: 'pin' | 'device') => {
+  const relogin = useCallback(async (reason: 'pin' | 'device' | 'revoked') => {
     const s = stRef.current!;
     if (reason === 'device') {
       await api.rpc('record_security_event', { p_type: 'device_security_changed', p_details: { level: s.security?.level ?? null } }).catch(() => {});
@@ -281,12 +283,27 @@ export function AppProvider({ children }: { children: ReactNode }) {
     setLocked(false);
   }, [api, patch]);
 
+  // B23: a device signed out from another phone learns it at its next opening / return to the foreground → O9
+  const checkRevoked = useCallback(async () => {
+    const s = stRef.current;
+    if (!s?.done || s.mode !== 'account' || !s.deviceRegistered) return;
+    try {
+      const r = await api.rpc<{ revoked: boolean }>('device_status', { p_device_id: await deviceId() }, 0);
+      if (r?.revoked) await relogin('revoked');
+    } catch { /* offline or signed out: next time */ }
+  }, [api, relogin]);
+  useEffect(() => {
+    const id = st?.done && st.mode === 'account' && st.deviceRegistered ? setTimeout(() => { void checkRevoked(); }, 0) : null;
+    const sub = RNAppState.addEventListener('change', (a) => { if (a === 'active') void checkRevoked(); });
+    return () => { if (id) clearTimeout(id); sub.remove(); };
+  }, [st?.done, st?.mode, st?.deviceRegistered, checkRevoked]);
+
   const reset = useCallback(async () => {
     const s = stRef.current!;
     await api.rpc('record_security_event', { p_type: 'sign_out', p_details: {} }).catch(() => {});
     await api.sb.auth.signOut({ scope: 'local' }).catch(() => {});
     if (Platform.OS !== 'web') await openDb().then(wipeDb).catch(() => {});
-    await patch({ ...INITIAL, lang: s.lang });
+    await patch({ ...INITIAL, lang: s.lang, theme: s.theme });
     setLocked(false);
   }, [api, patch]);
 

@@ -1,0 +1,53 @@
+# EAS project link (B8.10): `eas init` with the EXPO_TOKEN secret, then print the
+# project id and owner (public values, not secrets) so a session can commit them
+# into app/app.json (`extra.eas.projectId`, `owner`). Runs only when this file or
+# app.json changes; once app.json holds the id it is a no-op check.
+name: eas-init
+
+on:
+  workflow_dispatch:
+  push:
+    branches: ['build/**']
+    paths:
+      - '.github/workflows/eas-init.yml'
+      - 'app/app.json'
+
+jobs:
+  init:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: app
+    env:
+      EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+      - name: Check the token
+        run: |
+          if [ -z "$EXPO_TOKEN" ]; then
+            echo "::error::EXPO_TOKEN secret missing"
+            echo "EAS: EXPO_TOKEN secret missing" >> "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi
+      - run: npm ci --no-audit --no-fund
+      - name: Who am I
+        run: npx --yes eas-cli@27.11.0 whoami
+      - name: eas init
+        run: npx --yes eas-cli@27.11.0 init --non-interactive --force
+      - name: Report the project id
+        run: |
+          node -e '
+            const c = require("./app.json").expo;
+            const id = c.extra && c.extra.eas && c.extra.eas.projectId;
+            const line = `EAS_PROJECT_ID=${id} OWNER=${c.owner || ""}`;
+            console.log(line);
+            require("fs").appendFileSync(process.env.GITHUB_STEP_SUMMARY, line + "\n");
+            if (!id) process.exit(1);
+          '
+          git diff -- app.json

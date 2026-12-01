@@ -8,7 +8,12 @@ import ArrowLeftRight from 'lucide-react-native/icons/arrow-left-right';
 import Banknote from 'lucide-react-native/icons/banknote';
 import Bus from 'lucide-react-native/icons/bus';
 import Camera from 'lucide-react-native/icons/camera';
+import CameraOff from 'lucide-react-native/icons/camera-off';
+import CalendarClock from 'lucide-react-native/icons/calendar-clock';
+import Calendar from 'lucide-react-native/icons/calendar';
+import ChartCandlestick from 'lucide-react-native/icons/chart-candlestick';
 import ChartLine from 'lucide-react-native/icons/chart-line';
+import ChartSpline from 'lucide-react-native/icons/chart-spline';
 import ChartPie from 'lucide-react-native/icons/chart-pie';
 import Check from 'lucide-react-native/icons/check';
 import ChevronDown from 'lucide-react-native/icons/chevron-down';
@@ -31,6 +36,7 @@ import Gamepad2 from 'lucide-react-native/icons/gamepad-2';
 import GraduationCap from 'lucide-react-native/icons/graduation-cap';
 import HeartPulse from 'lucide-react-native/icons/heart-pulse';
 import History from 'lucide-react-native/icons/history';
+import HandCoins from 'lucide-react-native/icons/hand-coins';
 import House from 'lucide-react-native/icons/house';
 import Landmark from 'lucide-react-native/icons/landmark';
 import Link from 'lucide-react-native/icons/link';
@@ -39,6 +45,8 @@ import ListChecks from 'lucide-react-native/icons/list-checks';
 import LoaderCircle from 'lucide-react-native/icons/loader-circle';
 import LockKeyhole from 'lucide-react-native/icons/lock-keyhole';
 import LockOpen from 'lucide-react-native/icons/lock-open';
+import Lock from 'lucide-react-native/icons/lock';
+import Nfc from 'lucide-react-native/icons/nfc';
 import PiggyBank from 'lucide-react-native/icons/piggy-bank';
 import Plus from 'lucide-react-native/icons/plus';
 import ReceiptText from 'lucide-react-native/icons/receipt-text';
@@ -65,6 +73,28 @@ import Wallet from 'lucide-react-native/icons/wallet';
 import Wifi from 'lucide-react-native/icons/wifi';
 import WifiOff from 'lucide-react-native/icons/wifi-off';
 import X from 'lucide-react-native/icons/x';
+import Moon from 'lucide-react-native/icons/moon';
+import UserPlus from 'lucide-react-native/icons/user-plus';
+import Shuffle from 'lucide-react-native/icons/shuffle';
+import Repeat from 'lucide-react-native/icons/repeat';
+import KeyRound from 'lucide-react-native/icons/key-round';
+import Users from 'lucide-react-native/icons/users';
+import Phone from 'lucide-react-native/icons/phone';
+import Shield from 'lucide-react-native/icons/shield';
+import ChartNoAxesColumnIncreasing from 'lucide-react-native/icons/chart-no-axes-column-increasing';
+import MapPin from 'lucide-react-native/icons/map-pin';
+import Globe from 'lucide-react-native/icons/globe';
+import Coins from 'lucide-react-native/icons/coins';
+import SunMoon from 'lucide-react-native/icons/sun-moon';
+import Gauge from 'lucide-react-native/icons/gauge';
+import Timer from 'lucide-react-native/icons/timer';
+import Shapes from 'lucide-react-native/icons/shapes';
+import ClipboardList from 'lucide-react-native/icons/clipboard-list';
+import FileCheck from 'lucide-react-native/icons/file-check';
+import Play from 'lucide-react-native/icons/play';
+import Info from 'lucide-react-native/icons/info';
+import LogOut from 'lucide-react-native/icons/log-out';
+import HardDriveDownload from 'lucide-react-native/icons/hard-drive-download';
 
 export const ICONS = {
   'arrow-left': ArrowLeft,
@@ -72,7 +102,12 @@ export const ICONS = {
   banknote: Banknote,
   bus: Bus,
   camera: Camera,
+  'camera-off': CameraOff,
+  'calendar-clock': CalendarClock,
+  calendar: Calendar,
+  'chart-candlestick': ChartCandlestick,
   'chart-line': ChartLine,
+  'chart-spline': ChartSpline,
   'chart-pie': ChartPie,
   check: Check,
   'chevron-down': ChevronDown,
@@ -95,6 +130,7 @@ export const ICONS = {
   'graduation-cap': GraduationCap,
   'heart-pulse': HeartPulse,
   history: History,
+  'hand-coins': HandCoins,
   house: House,
   landmark: Landmark,
   link: Link,
@@ -103,6 +139,8 @@ export const ICONS = {
   'loader-circle': LoaderCircle,
   'lock-keyhole': LockKeyhole,
   'lock-open': LockOpen,
+  lock: Lock,
+  nfc: Nfc,
   'piggy-bank': PiggyBank,
   plus: Plus,
   'receipt-text': ReceiptText,
@@ -129,6 +167,28 @@ export const ICONS = {
   wifi: Wifi,
   'wifi-off': WifiOff,
   x: X,
+  'moon': Moon,
+  'user-plus': UserPlus,
+  'shuffle': Shuffle,
+  'repeat': Repeat,
+  'key-round': KeyRound,
+  'users': Users,
+  'phone': Phone,
+  'shield': Shield,
+  'chart-no-axes-column-increasing': ChartNoAxesColumnIncreasing,
+  'map-pin': MapPin,
+  'globe': Globe,
+  'coins': Coins,
+  'sun-moon': SunMoon,
+  'gauge': Gauge,
+  'timer': Timer,
+  'shapes': Shapes,
+  'clipboard-list': ClipboardList,
+  'file-check': FileCheck,
+  'play': Play,
+  'info': Info,
+  'log-out': LogOut,
+  'hard-drive-download': HardDriveDownload,
 } as const;
 
 export type IconName = keyof typeof ICONS;
