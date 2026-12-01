@@ -1953,6 +1953,11 @@ Started by the chain prompt (session B10.1). No Supabase change.
 | 2. **Release workflow `apk`** (manual with testers groups + notes, `v*` tags, and push on `build/b10-**` when the workflow changes): matrix APK arm64 / APK armv7 / AAB; signing by AGP injected properties from secrets `ANDROID_UPLOAD_KEYSTORE_B64`, `…_KEYSTORE_PASSWORD`, `…_KEY_ALIAS`, `…_KEY_PASSWORD` (nothing written to the project); `apksigner` prints the signer in the summary; APK > 30 MB fails; `versionCode` = 1000 + run number, `version` from the tag (`app.config.js`, jest 3/3). Publish job: GitHub Release (pre-release, both APKs) on tags; Firebase App Distribution (`firebase-tools@15.36.0`, arm64 APK, group `clients`) when `FIREBASE_APP_ID` + `FIREBASE_SERVICE_ACCOUNT_JSON` are set. Without the keystore secrets: debug-signed, "NOT A RELEASE", nothing published | `.github/workflows/apk.yml`, `app/app.config.js`, `app/__tests__/appConfig.test.ts` | done (first run: see Measured) |
 | 3. **Upload keystore** created (PKCS12, RSA 4096, alias `goldenpiece-upload`, valid to 2054, cert SHA-256 `4E:30:1E:4F:…:3C:3F:A0`). Offline copy + the 4 secret values put in Franco's Google Drive, private folder "GOLDENPIECE — clé Android (privé)" (file "LISEZ-MOI — secrets GitHub (privé).txt"; the keystore is its base64 line). Never in the repo or the chat | Drive | done; GitHub secrets → Franco (blocked below) |
 
+### Measured (2026-12-01, CI)
+
+- `apk` run 46656237135 on e707c19: APK arm64 ✔, APK armv7 ✔, AAB ✔, publish ✔ (skipped: keystore secrets missing → debug-signed, "NOT A RELEASE" warning as designed). First push (b54ab15) did not start: `${{ 1000 + github.run_number }}` is not valid (no arithmetic in expressions) → computed in a step; `actionlint` clean.
+- Sizes are in the run summary (job logs are not readable from a session); the per-ABI ≤ 30 MB check passed in both APK jobs.
+
 ### Decisions [B10.1] (one line each)
 
 - Release built by the GitHub Gradle pipeline (same as B6-B8 `android`), not EAS Build: no build quota; EAS stays for OTA (B10.2).
