@@ -176,8 +176,8 @@ Size ≈ 2.5 KB; `not_modified` most opens.
 | `bootstrap.profile` + `created_at`, `concentration_threshold_pct` | S7 profile card and "Seuil de concentration" value (**B8.7**) |
 | `api.record_security_event({type, details})` | app-side events (whitelist: pin_failed, settings_changed, device_security_changed, sign_out) |
 | `api.register_push_token(p_device_id, p_token, p_enabled = true)` | push (**B8.6**): own, non-revoked device only (`device.unknown` / `device.other_user` / `device.revoked`); token 10-300 chars `[A-Za-z0-9_:[]-]` (`push.token`); a token lives on one device (re-registered elsewhere → cleared on the old one); `p_enabled=false` keeps the token with push off (Android permission denied); null token = off. Returns `{ok, push_enabled}` |
-| Edge `account-export()` → `{url, expires_at}` | data export (sensitive action) |
-| Edge `account-delete({confirm: 'SUPPRIMER'})` | deletion (sensitive action) |
+| Edge `account-export()` → `{url, expires_at, bytes}` | data export (sensitive action, gated in the app; **B8.8**): `api.export_data` (service role) builds one JSON (`format: goldenpiece-export`, version 1: profile, consents, questionnaire, bank links, accounts, transactions + MoMo, cards, categories, rules, budgets, trades, corporate actions, real estate + valuations, debts, alerts, known payees, security events, devices without push token / session id), uploaded to private bucket `exports/<uid>/goldenpiece-<ts>-<rand>.json`, signed URL 24 h; event `export`; 3/hour; demo → 403 `export.demo`. Hourly `gp-export-sweep` → `{sweep: true}` + cron secret deletes files older than 24 h |
+| Edge `account-delete({confirm: 'SUPPRIMER'})` → `{deleted, files_left}` | deletion (sensitive action, gated in the app; **B8.8**): `'SUPPRIMER'` or `'DELETE'` (EN), else 400 `delete.confirm`; `api.account_delete` (service role) writes `ops.audit_log` `account.delete`, deletes the auth user (every row cascades), returns the export files, removed from Storage; 5/hour |
 | Edge `account-demo-reset()` | demo clones only: re-anchor template |
 | `api.reset_consent(kind, granted)` | consents |
 

@@ -12,9 +12,16 @@ type Log = string[];
 function deps(answers: Record<string, (args: any) => unknown>, log: Log, failRemove = false) {
   const storage: Storage = {
     put: (b, p, body) => (log.push(`put ${b}/${p} ${body.length}`), Promise.resolve()),
-    sign: (b, p, s) => (log.push(`sign ${b}/${p} ${s}`), Promise.resolve(`https://x/storage/v1/object/sign/${b}/${p}?token=t`)),
+    sign: (
+      b,
+      p,
+      s,
+    ) => (log.push(`sign ${b}/${p} ${s}`),
+      Promise.resolve(`https://x/storage/v1/object/sign/${b}/${p}?token=t`)),
     remove: (b, ps) =>
-      failRemove ? Promise.reject(new Error("down")) : (log.push(`remove ${b} ${ps.join(",")}`), Promise.resolve()),
+      failRemove
+        ? Promise.reject(new Error("down"))
+        : (log.push(`remove ${b} ${ps.join(",")}`), Promise.resolve()),
   };
   const d: Deps & { storage: Storage; now: () => Date } = {
     storage,
@@ -67,7 +74,10 @@ Deno.test("export: 401 without token; RPC errors (demo 403, 429) pass through, n
 
 Deno.test("export sweep: needs the cron secret, removes the expired names", async () => {
   const log: Log = [];
-  const ans = { cron_secret_ok: (a: any) => a.p_secret === "s", export_expired: () => ["u1/a.json", "u2/b.json"] };
+  const ans = {
+    cron_secret_ok: (a: any) => a.p_secret === "s",
+    export_expired: () => ["u1/a.json", "u2/b.json"],
+  };
   assertEquals((await exportH(deps(ans, log))(post({ sweep: true }, { "x-gp-cron": "bad" }))).status, 403);
   const r = await exportH(deps(ans, log))(post({ sweep: true }, { "x-gp-cron": "s" }));
   assertEquals(await r.json(), { removed: 2 });
