@@ -148,6 +148,11 @@ jobs:
             # Signature check: which certificate signed the APK.
             bt=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
             "$bt/apksigner" verify --print-certs "$dst" | grep -E 'Signer #1 certificate (DN|SHA-256)' | tee -a "$GITHUB_STEP_SUMMARY"
+            # Upload key fingerprint (public, B10.1): a signed build must match it.
+            want=4e301e4f277c03bbbdc4949bc0510adc180e6a17e03ef00abf654b97863c3fa0
+            if [ "$SIGNED" = 1 ] && ! "$bt/apksigner" verify --print-certs "$dst" | grep -q "SHA-256 digest: $want"; then
+              echo "::error::APK not signed with the GOLDENPIECE upload key"; exit 1
+            fi
             if [ "$bytes" -gt 31457280 ]; then echo "::error::APK over 30 MB"; exit 1; fi
           fi
       - uses: actions/upload-artifact@v5
