@@ -1957,6 +1957,7 @@ Started by the chain prompt (session B10.1). No Supabase change.
 
 - `apk` run 46656237135 on e707c19: APK arm64 ✔, APK armv7 ✔, AAB ✔, publish ✔ (skipped: keystore secrets missing → debug-signed, "NOT A RELEASE" warning as designed). First push (b54ab15) did not start: `${{ 1000 + github.run_number }}` is not valid (no arithmetic in expressions) → computed in a step; `actionlint` clean.
 - Sizes are in the run summary (job logs are not readable from a session); the per-ABI ≤ 30 MB check passed in both APK jobs.
+- 2026-12-19, after Franco added the signing secrets: `apk` run 50547785871 on 00b75e0 — APK arm64 ✔, APK armv7 ✔, AAB ✔, publish ✔, no "keystore missing" warning, and the new signer check (cert SHA-256 = upload key `4e301e4f…3c3fa0`) passed → **release builds are signed with the upload key**. No App Distribution invite seen in the connected Gmail (secrets `FIREBASE_APP_ID` / `FIREBASE_SERVICE_ACCOUNT_JSON` or group `clients` likely not set yet; still blocked).
 
 ### Decisions [B10.1] (one line each)
 
@@ -1968,7 +1969,7 @@ Started by the chain prompt (session B10.1). No Supabase change.
 
 ### Blocked
 
-- **GitHub secrets for signing** (Franco): the 4 `ANDROID_UPLOAD_*` values from the Drive note. Until then `apk` runs build debug-signed and publish nothing.
+- ~~GitHub secrets for signing~~ — done by Franco 2026-12-19 (verified by run 50547785871).
 - **App Distribution** (Franco): secrets `FIREBASE_APP_ID` (Firebase → Project settings → Your apps → Android `com.goldenpiece.app` → App ID `1:…:android:…`) and `FIREBASE_SERVICE_ACCOUNT_JSON` (a service-account key with role "Firebase App Distribution Admin"; the FCM key may work if it has it), tester group `clients` with his e-mail (Firebase → App Distribution → Testers & Groups). Asked in French at the end of this part.
 
 ### Defects open
