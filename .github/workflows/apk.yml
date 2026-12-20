@@ -190,7 +190,8 @@ jobs:
             --notes "Release candidate. Install: download goldenpiece-…-arm64.apk on the phone (armv7 for older 32-bit phones), open it, allow 'install unknown apps'. Same build as the Firebase App Distribution invite."
           echo "GitHub Release $GITHUB_REF_NAME created" >> "$GITHUB_STEP_SUMMARY"
       - name: Firebase App Distribution
-        if: steps.signed.outputs.ok == '1'
+        # Invites only from a manual run or a v* tag (not from workflow edits).
+        if: steps.signed.outputs.ok == '1' && (github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/v'))
         env:
           FIREBASE_APP_ID: ${{ secrets.FIREBASE_APP_ID }}
           SA_JSON: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_JSON }}
@@ -207,7 +208,11 @@ jobs:
           echo "Service account project: $(jq -r .project_id "$RUNNER_TEMP/sa.json")" >> "$GITHUB_STEP_SUMMARY"
           apk=$(ls out/*-arm64.apk | head -1)
           [ -n "$NOTES" ] || NOTES="GOLDENPIECE ${GITHUB_REF_NAME} (versionCode $((1000 + GITHUB_RUN_NUMBER)), ${GITHUB_SHA::7})"
+          # The CLI prints a signed 1-hour binary download link; logs of this
+          # public repo are public, so that line is dropped.
+          set -o pipefail
           npx --yes firebase-tools@15.36.0 appdistribution:distribute "$apk" \
-            --app "$FIREBASE_APP_ID" --groups "$GROUPS" --release-notes "$NOTES"
+            --app "$FIREBASE_APP_ID" --groups "$GROUPS" --release-notes "$NOTES" 2>&1 \
+            | grep -v -i -e 'download the release binary' -e 'app-binary-downloads'
           echo "App Distribution: $(basename "$apk") sent to groups: $GROUPS" >> "$GITHUB_STEP_SUMMARY"
           echo "Testers: Firebase console → App Distribution → Releases (project of $FIREBASE_APP_ID)" >> "$GITHUB_STEP_SUMMARY"
