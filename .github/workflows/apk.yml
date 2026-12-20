@@ -208,3 +208,4 @@ jobs:
           npx --yes firebase-tools@15.36.0 appdistribution:distribute "$apk" \
             --app "$FIREBASE_APP_ID" --groups "$GROUPS" --release-notes "$NOTES"
           echo "App Distribution: $(basename "$apk") sent to groups: $GROUPS" >> "$GITHUB_STEP_SUMMARY"
+          echo "Testers: Firebase console → App Distribution → Releases (project of $FIREBASE_APP_ID)" >> "$GITHUB_STEP_SUMMARY"
