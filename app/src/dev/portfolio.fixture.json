@@ -1,0 +1,259 @@
+{
+ "ref_currency": "XOF",
+ "change_month": {
+  "abs": 612000,
+  "pct": 0.94,
+  "from": "2026-10-30",
+  "to": "2026-11-30"
+ },
+ "series_as_of": "2026-11-30",
+ "positions": [
+  {
+   "instrument_id": "SNTS",
+   "name": "Sonatel",
+   "class": "equity",
+   "currency": "XOF",
+   "qty": 120,
+   "avg_cost": {
+    "m": 0,
+    "c": "XOF"
+   },
+   "last_price": null,
+   "price_as_of": "2026-11-28T15:30:00+00:00",
+   "freshness": "delayed",
+   "value": {
+    "m": 2040000,
+    "c": "XOF",
+    "r": 2040000
+   },
+   "value_ref": 2040000,
+   "unrealised": {
+    "m": 0,
+    "c": "XOF",
+    "r": 375360
+   },
+   "unrealised_pct": 18.4,
+   "realised": {
+    "m": 0,
+    "c": "XOF",
+    "r": 0
+   },
+   "proxy_of": null
+  },
+  {
+   "instrument_id": "SPY",
+   "name": "Fonds S&P 500",
+   "class": "etf",
+   "currency": "USD",
+   "qty": 14,
+   "avg_cost": {
+    "m": 0,
+    "c": "USD"
+   },
+   "last_price": null,
+   "price_as_of": "2026-11-30T19:29:39+00:00",
+   "freshness": "delayed",
+   "value": {
+    "m": 4710000,
+    "c": "XOF",
+    "r": 4710000
+   },
+   "value_ref": 4710000,
+   "unrealised": {
+    "m": 0,
+    "c": "USD",
+    "r": 433320
+   },
+   "unrealised_pct": 9.2,
+   "realised": {
+    "m": 0,
+    "c": "USD",
+    "r": 0
+   },
+   "proxy_of": "S&P 500"
+  },
+  {
+   "instrument_id": "XAU",
+   "name": "Or",
+   "class": "commodity",
+   "currency": "USD",
+   "qty": 0.5,
+   "avg_cost": {
+    "m": 0,
+    "c": "USD"
+   },
+   "last_price": null,
+   "price_as_of": "2026-11-30T19:29:39+00:00",
+   "freshness": "delayed",
+   "value": {
+    "m": 1500000,
+    "c": "XOF",
+    "r": 1500000
+   },
+   "value_ref": 1500000,
+   "unrealised": {
+    "m": 0,
+    "c": "USD",
+    "r": -31500
+   },
+   "unrealised_pct": -2.1,
+   "realised": {
+    "m": 0,
+    "c": "USD",
+    "r": 0
+   },
+   "proxy_of": null
+  },
+  {
+   "instrument_id": "BTC",
+   "name": "Bitcoin",
+   "class": "crypto",
+   "currency": "USD",
+   "qty": 0.012,
+   "avg_cost": {
+    "m": 0,
+    "c": "USD"
+   },
+   "last_price": null,
+   "price_as_of": "2026-11-30T19:39:48+00:00",
+   "freshness": "delayed",
+   "value": {
+    "m": 695000,
+    "c": "XOF",
+    "r": 695000
+   },
+   "value_ref": 695000,
+   "unrealised": {
+    "m": 0,
+    "c": "USD",
+    "r": -43785
+   },
+   "unrealised_pct": -6.3,
+   "realised": {
+    "m": 0,
+    "c": "USD",
+    "r": 0
+   },
+   "proxy_of": null
+  }
+ ],
+ "real_estate": [
+  {
+   "id": "00000000-0000-4000-b810-0000000000e1",
+   "name": "Appartement Cocody",
+   "country": "CI",
+   "currency": "XOF",
+   "value_ref": 45000000,
+   "valued_on": "2026-09-14",
+   "stale": false,
+   "row_version": 1
+  },
+  {
+   "id": "00000000-0000-4000-b810-0000000000e2",
+   "name": "Terrain Bingerville",
+   "country": "CI",
+   "currency": "XOF",
+   "value_ref": 12000000,
+   "valued_on": "2026-02-03",
+   "stale": true,
+   "row_version": 1
+  }
+ ],
+ "debts": [
+  {
+   "id": "00000000-0000-4000-b810-0000000000d1",
+   "name": "Prêt immobilier",
+   "lender": "Banque Lagune",
+   "currency": "XOF",
+   "balance_ref": 18400000,
+   "rate_bp": 650,
+   "monthly_payment": {
+    "m": 85000,
+    "c": "XOF"
+   },
+   "row_version": 1
+  },
+  {
+   "id": "00000000-0000-4000-b810-0000000000d2",
+   "name": "Crédit auto",
+   "lender": "Caisse Horizon",
+   "currency": "XOF",
+   "balance_ref": 3250000,
+   "rate_bp": 900,
+   "monthly_payment": {
+    "m": 120000,
+    "c": "XOF"
+   },
+   "row_version": 1
+  }
+ ],
+ "allocation": {
+  "class": [
+   {
+    "key": "real_estate",
+    "value_ref": 57000000,
+    "share": 0.8644
+   },
+   {
+    "key": "etf",
+    "value_ref": 4710000,
+    "share": 0.0714
+   },
+   {
+    "key": "equity",
+    "value_ref": 2040000,
+    "share": 0.0309
+   },
+   {
+    "key": "commodity",
+    "value_ref": 1500000,
+    "share": 0.0227
+   },
+   {
+    "key": "crypto",
+    "value_ref": 695000,
+    "share": 0.0105
+   }
+  ],
+  "currency": [
+   {
+    "key": "XOF",
+    "value_ref": 59040000,
+    "share": 0.8953
+   },
+   {
+    "key": "USD",
+    "value_ref": 6905000,
+    "share": 0.1047
+   }
+  ],
+  "country": [
+   {
+    "key": "CI",
+    "value_ref": 57000000,
+    "share": 0.8644
+   },
+   {
+    "key": "US",
+    "value_ref": 4710000,
+    "share": 0.0714
+   },
+   {
+    "key": "INTL",
+    "value_ref": 2195000,
+    "share": 0.0333
+   },
+   {
+    "key": "SN",
+    "value_ref": 2040000,
+    "share": 0.0309
+   }
+  ]
+ },
+ "totals": {
+  "positions_ref": 8945000,
+  "real_estate_ref": 57000000,
+  "debts_ref": 21650000,
+  "investments_ref": 65945000
+ }
+}

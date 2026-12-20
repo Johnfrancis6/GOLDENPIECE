@@ -15,3 +15,4 @@ export * from './BrandMark';
 export * from './Sheen';
 export * from './Chips';
 export * from './Dialog';
+export * from './PeriodBar';

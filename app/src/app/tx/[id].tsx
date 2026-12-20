@@ -14,6 +14,7 @@ import type { Similar } from '../../lib/catstore';
 import type { TxRow } from '../../lib/sync';
 import { TxDetail, type TxExtra } from '../../screens/tx/TxDetail';
 import { ApplySimilarSheet, CategoryPicker } from '../../screens/tx/CategorySheets';
+import { WhySheetFor } from '../../screens/alerts/WhySheet';
 
 export default function TxRoute() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -33,6 +34,7 @@ export default function TxRoute() {
   const [picker, setPicker] = useState(false);
   const [ask, setAsk] = useState<{ cat: string; sim: Similar } | null>(null);
   const [makeRule, setMakeRule] = useState(true);
+  const [why, setWhy] = useState(false);
   const decided = useRef(false);
 
   // local row, user categories, outbox state: re-read after a sync or any local change
@@ -93,7 +95,8 @@ export default function TxRoute() {
     <>
       <TxDetail tx={tx} loaded={loaded || !store} extra={extra} accountName={accountName} hidden={amountsHidden} tz={tz} queued={queued}
         onBack={back} onChangeCategory={() => setPicker(true)}
-        onWhy={() => router.push({ pathname: '/soon', params: { title: t('A3.why'), dest: 'why' } })} />
+        onWhy={() => setWhy(true)} />
+      {tx?.alert_id ? <WhySheetFor id={tx.alert_id} open={why} onClose={() => setWhy(false)} /> : null}
       <CategoryPicker open={picker} onClose={() => setPicker(false)} tree={tree} selected={tx?.category_id ?? null} onPick={(c) => void pick(c)} />
       {tx ? (
         <ApplySimilarSheet open={!!ask} onClose={() => settle(false)} label={displayLabel(tx)}

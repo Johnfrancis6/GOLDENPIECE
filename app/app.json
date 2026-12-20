@@ -17,7 +17,10 @@
         "monochromeImage": "./assets/android-icon-monochrome.png"
       },
       "predictiveBackGestureEnabled": false,
-      "package": "com.goldenpiece.app"
+      "package": "com.goldenpiece.app",
+      "blockedPermissions": [
+        "android.permission.RECORD_AUDIO"
+      ]
     },
     "web": {
       "favicon": "./assets/favicon.png"
@@ -44,9 +47,40 @@
           }
         }
       ],
+      [
+        "expo-notifications",
+        {
+          "icon": "./assets/notification-icon.png",
+          "color": "#FF7A2F",
+          "defaultChannel": "security",
+          "enableBackgroundRemoteNotifications": true
+        }
+      ],
+      [
+        "expo-camera",
+        {
+          "cameraPermission": "GOLDENPIECE uses the camera only to read your card number. No photo is kept.",
+          "recordAudioAndroid": false,
+          "barcodeScannerEnabled": false
+        }
+      ],
       "expo-localization",
+      [
+        "expo-build-properties",
+        {
+          "android": {
+            "useLegacyPackaging": true
+          }
+        }
+      ],
       "@sentry/react-native"
     ],
-    "scheme": "goldenpiece"
+    "scheme": "goldenpiece",
+    "owner": "kissou",
+    "extra": {
+      "eas": {
+        "projectId": "0a649917-07f7-4575-87f0-bf73b224199f"
+      }
+    }
   }
 }

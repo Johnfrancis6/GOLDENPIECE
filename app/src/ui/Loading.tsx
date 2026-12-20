@@ -111,6 +111,22 @@ function PiggyIllustration() {
   );
 }
 
+/** S6 alerts illustration (C19 variant): Lucide `shield` × 3.4 in text.secondary, its check in gold. */
+const SHIELD = 'M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z';
+function ShieldIllustration() {
+  const { c, scheme } = useTheme();
+  const s = 24 * EM.illustration.scale;
+  const sw = EM.illustration.stroke * (24 / s);
+  return (
+    <View style={{ width: EM.illustration.box[0], height: EM.illustration.box[1], alignItems: 'center', justifyContent: 'flex-start' }} importantForAccessibility="no-hide-descendants">
+      <Svg width={s} height={s} viewBox="0 0 24 24" fill="none" strokeLinecap="round" strokeLinejoin="round">
+        <Path d={SHIELD} stroke={c.text.secondary} strokeWidth={sw} />
+        <Path d="m9 12 2 2 4-4" stroke={EM.illustration.coins[scheme]} strokeWidth={sw} />
+      </Svg>
+    </View>
+  );
+}
+
 function WifiAlertIllustration() {
   const { c, scheme } = useTheme();
   const ex = SK.failed.exclamation;
@@ -132,7 +148,7 @@ export type EmptyStateProps = {
   title: string;
   text: string;
   action?: { label: string; onPress: () => void; icon?: 'plus' | 'rotate-cw' };
-  illustration?: 'piggy' | 'wifi';
+  illustration?: 'piggy' | 'wifi' | 'shield';
 };
 
 /** C19 empty state; illustration 'wifi' = the failed-load ("Connexion instable") variant. */
@@ -144,9 +160,9 @@ export function EmptyState({ title, text, action, illustration = 'piggy' }: Empt
   }, [v, reduced]);
   return (
     <Animated.View style={{ opacity: v, alignItems: 'center', paddingTop: EM.topGap, paddingHorizontal: T.layout.screenMargin }}>
-      {illustration === 'wifi' ? <WifiAlertIllustration /> : <PiggyIllustration />}
+      {illustration === 'wifi' ? <WifiAlertIllustration /> : illustration === 'shield' ? <ShieldIllustration /> : <PiggyIllustration />}
       <Txt spec={EM.title} align="center" accessibilityRole="header" style={{ marginTop: EM.title.gapTop }}>{title}</Txt>
-      <Txt spec={EM.text} tone="secondary" align="center" style={{ marginTop: 8 }}>{text}</Txt>
+      {text ? <Txt spec={EM.text} tone="secondary" align="center" style={{ marginTop: 8 }}>{text}</Txt> : null}
       {action ? (
         <Button label={action.label} icon={action.icon} onPress={action.onPress} block={false} padX={EM.button.paddingX}
           style={{ marginTop: EM.button.gapTop, alignSelf: 'center' }} />
