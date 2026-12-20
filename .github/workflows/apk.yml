@@ -203,6 +203,8 @@ jobs:
           fi
           printf '%s' "$SA_JSON" > "$RUNNER_TEMP/sa.json"
           export GOOGLE_APPLICATION_CREDENTIALS="$RUNNER_TEMP/sa.json"
+          # Project of the key (not secret): a key from another project gives HTTP 403.
+          echo "Service account project: $(jq -r .project_id "$RUNNER_TEMP/sa.json")" >> "$GITHUB_STEP_SUMMARY"
           apk=$(ls out/*-arm64.apk | head -1)
           [ -n "$NOTES" ] || NOTES="GOLDENPIECE ${GITHUB_REF_NAME} (versionCode $((1000 + GITHUB_RUN_NUMBER)), ${GITHUB_SHA::7})"
           npx --yes firebase-tools@15.36.0 appdistribution:distribute "$apk" \
